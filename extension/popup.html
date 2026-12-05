@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Prism</title>
+    <style>
+      * { box-sizing: border-box; }
+      body {
+        width: 360px;
+        margin: 0;
+        padding: 14px;
+        background: #0e1013;
+        color: #f2f2ef;
+        font-family: Inter, system-ui, sans-serif;
+      }
+      .header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding-bottom: 10px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 14px;
+        font-weight: 600;
+      }
+      .actions {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      select {
+        background: #15181f;
+        color: #f2f2ef;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 6px;
+        padding: 3px 6px;
+        font-size: 11px;
+        font-family: ui-monospace, monospace;
+      }
+      .open-btn {
+        font-size: 11px;
+        color: #0b0e11;
+        background: #a3f7bf;
+        padding: 4px 10px;
+        border-radius: 999px;
+        text-decoration: none;
+        font-weight: 600;
+      }
+      .wallet-bar {
+        display: flex;
+        gap: 6px;
+        margin: 10px 0;
+      }
+      .wallet-bar input {
+        flex: 1;
+        background: #15181f;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 8px;
+        padding: 7px 10px;
+        color: #f2f2ef;
+        font-size: 11px;
+        font-family: ui-monospace, monospace;
+        outline: none;
+      }
+      .wallet-bar button {
+        background: #1a1e26;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        color: #f2f2ef;
+        border-radius: 8px;
+        padding: 0 10px;
+        font-size: 11px;
+        cursor: pointer;
+      }
+      .summary {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-end;
+        padding: 10px 0;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      }
+      .networth {
+        font-size: 22px;
+        font-weight: 600;
+        font-family: ui-monospace, monospace;
+      }
+      .hf {
+        font-size: 11px;
+        font-family: ui-monospace, monospace;
+        padding: 3px 8px;
+        border-radius: 6px;
+      }
+      .hf-ok { background: rgba(163, 247, 191, 0.14); color: #a3f7bf; }
+      .hf-bad { background: rgba(255, 90, 82, 0.16); color: #ff5a52; }
+      .sec-title {
+        font-size: 11px;
+        color: #7c828d;
+        margin: 12px 0 6px;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+      .row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 7px 0;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+        font-size: 12px;
+      }
+      .sub { font-size: 10px; color: #828894; font-family: ui-monospace, monospace; }
+      .val { text-align: right; font-family: ui-monospace, monospace; font-size: 12px; }
+      .risk-pill {
+        display: inline-block;
+        font-size: 10px;
+        padding: 2px 6px;
+        border-radius: 4px;
+        background: rgba(255, 90, 82, 0.16);
+        color: #ff5a52;
+        margin-top: 2px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="header">
+      <div class="brand">
+        <img src="icons/icon48.png" width="18" height="18" style="border-radius:4px" />
+        <span>Prism</span>
+      </div>
+      <div class="actions">
+        <select id="currency">
+          <option value="USD">USD</option>
+          <option value="EUR">EUR</option>
+          <option value="GBP">GBP</option>
+          <option value="JPY">JPY</option>
+          <option value="SGD">SGD</option>
+          <option value="IDR">IDR</option>
+        </select>
+        <a class="open-btn" href="http://localhost:5173" target="_blank">Open App</a>
+      </div>
+    </div>
+
+    <div class="wallet-bar">
+      <input id="addrInput" placeholder="Paste 0x... or Solana address" />
+      <button id="scanBtn">Scan</button>
+    </div>
+
+    <div id="content">
+      <div class="sub" style="padding:18px 0;text-align:center">Loading wallet...</div>
+    </div>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

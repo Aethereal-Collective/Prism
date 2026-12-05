@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
+  <title>Catalyst Radar</title>
+  <rect width="256" height="256" rx="56" fill="#0E1013" />
+  <polygon points="44,186 114,48 158,48 88,186" fill="#A3F7BF" />
+  <polygon points="98,208 168,70 212,70 142,208" fill="#F2F2EF" />
+</svg>

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
+  <title>Catalyst Radar Concept B - Pulse Arc</title>
+  <path d="M56 164 A108 108 0 0 1 164 56" stroke="#000000" stroke-width="26" stroke-linecap="round" />
+  <line x1="92" y1="164" x2="194" y2="62" stroke="#000000" stroke-width="26" stroke-linecap="round" />
+  <circle cx="80" cy="176" r="24" fill="#000000" />
+</svg>
