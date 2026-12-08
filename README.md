@@ -1,11 +1,12 @@
 <div align="center">
   <img src="./web/public/icon.svg" alt="Prism Logo" width="76" height="76" />
   <h1>Prism</h1>
-  <p><strong>All-in-One Asset Dashboard, AI Analytics &amp; Opportunity Finder</strong></p>
+  <p><strong>All-in-One Asset Dashboard, AI Portfolio Intelligence &amp; Opportunity Finder</strong></p>
   <p>
     Built by <a href="https://aethereal.top/">Aethereal Collective</a> ·
     <a href="https://prism.aethereal.top">prism.aethereal.top</a> ·
-    <a href="./docs/UAT.md">UAT Report</a>
+    <a href="./docs/UAT.md">UAT Report</a> ·
+    Track: <strong>Markets and Trading Tools</strong> (Build with CMC: API Hackathon)
   </p>
 </div>
 
@@ -19,30 +20,101 @@
 
 ## Overview
 
-**Prism** unifies multi-chain portfolio tracking, quantitative AI analytics, and yield/perpetual opportunity discovery in one fast workspace. Track unlimited EVM and Solana wallets, inspect 24h gainers and losers, audit DeFi Health Factors, uncover higher-APY pools for idle assets, and compare live perpetual funding rates and fees across four major venues.
+**Prism** unifies multi-chain on-chain tracking, off-chain wealth (fiat cash, physical gold &amp; silver, tokenized RWA), quantitative AI analytics powered by the **CoinMarketCap API**, and yield/perpetual opportunity discovery in one fast workspace. Track unlimited EVM and Solana wallets, audit portfolio dilution and thin-liquidity exposure via CMC FDV/Float/Volume data, align leverage against CMC Market Regime &amp; Fear &amp; Greed, compare live perpetual funding rates across **10 CEX &amp; DEX venues**, and export HD Portfolio Flex Cards.
+
+---
+
+## CoinMarketCap API Integration
+
+Prism uses the **CoinMarketCap Pro API** (`pro-api.coinmarketcap.com`, authenticated via `X-CMC_PRO_API_KEY` from environment variables; never hardcoded or committed) as the core intelligence layer for pricing, supply/dilution auditing, global regime alignment, and RWA parity checks.
+
+| Official CMC Endpoint | Purpose in Prism | Implementation |
+|---|---|---|
+| `GET /v1/cryptocurrency/listings/latest?limit=200&convert=USD` | Live spot pricing, 24h delta attribution, FDV/Circulating float %, and 24h Volume/MCap liquidity ratio across 7 chains | [`backend/clients.go`](./backend/clients.go) |
+| `GET /v2/cryptocurrency/quotes/latest?symbol=...` | Exact quote &amp; metadata lookup for long-tail wallet holdings and tokenized RWA (`XAUT`, `PAXG`) | [`backend/clients.go`](./backend/clients.go) |
+| `GET /v1/global-metrics/quotes/latest` | Live BTC Dominance, ETH Dominance, Total Market Cap, and 24h Global Volume for Market Regime Alignment | [`backend/clients.go`](./backend/clients.go) |
+| `GET /v3/fear-and-greed/latest` | Live CMC Fear &amp; Greed Index paired against user perp leverage &amp; DeFi debt risk | [`backend/clients.go`](./backend/clients.go) |
+
+### Verifiable Live API Call Proof
+
+Every CoinMarketCap call is recorded in-memory with HTTP status, latency (ms), UTC timestamp, and a **SHA-256 payload digest**, inspectable directly inside the app via the **API Proof** button in the top header or via `GET /api/proof`:
+
+```bash
+curl -s http://localhost:8080/api/proof | jq '{cmc_live, coins_tracked, endpoints_used, global_metrics, fear_and_greed, receipts}'
+```
+
+Example code path (`backend/clients.go`):
+```go
+url := "https://pro-api.coinmarketcap.com/v1/cryptocurrency/listings/latest?limit=200&convert=USD"
+req, _ := http.NewRequest("GET", url, nil)
+req.Header.Set("X-CMC_PRO_API_KEY", apiKey)
+req.Header.Set("Accept", "application/json")
+resp, err := httpClient.Do(req)
+```
+
+Example verified `/api/proof` JSON response:
+```json
+{
+  "cmc_live": true,
+  "coins_tracked": 200,
+  "endpoints_used": [
+    "GET https://pro-api.coinmarketcap.com/v1/cryptocurrency/listings/latest?limit=200",
+    "GET https://pro-api.coinmarketcap.com/v2/cryptocurrency/quotes/latest",
+    "GET https://pro-api.coinmarketcap.com/v1/global-metrics/quotes/latest",
+    "GET https://pro-api.coinmarketcap.com/v3/fear-and-greed/latest"
+  ],
+  "global_metrics": {
+    "btc_dominance": 57.42,
+    "eth_dominance": 12.84,
+    "total_market_cap": 3180000000000
+  },
+  "fear_and_greed": {
+    "value": 34,
+    "label": "Fear",
+    "source": "CMC Pro v3"
+  },
+  "receipts": [
+    {
+      "endpoint": "https://pro-api.coinmarketcap.com/v1/cryptocurrency/listings/latest?limit=200",
+      "method": "GET",
+      "status": 200,
+      "latency_ms": 184,
+      "mode": "CMC Pro API",
+      "sha256": "9f2c8a41e3b0d519a7c24081"
+    }
+  ]
+}
+```
+
+### CoinMarketCap API Developer Feedback Note
+1. **What CMC API made possible:** Combining `circulating_supply`, `max_supply`, `fully_diluted_market_cap`, `volume_24h`, `global-metrics`, and `fear-and-greed` from one consistent schema let us build portfolio-level Dilution &amp; Liquidity Risk Audits and Market Regime Alignment without stitching together 5 conflicting data providers.
+2. **Friction encountered:** Tokenized RWA endpoints (`/v5/real-world-assets/`) and Fear &amp; Greed v3 are gated above the Basic tier, and batching multi-symbol quotes with mixed RWA + spot tickers requires separate lookups. Returning standardized underlying-parity metadata (e.g., troy oz vs. gram multiplier for tokenized gold/silver) directly in quotes would save builders significant normalization logic.
+3. **Suggestion:** Adding a lightweight `quote_health` or `liquidity_tier` field on `/v1/cryptocurrency/listings/latest` and allowing a single `symbol=` batch call to resolve both spot crypto and tokenized RWA IDs would make portfolio risk apps much faster.
 
 ---
 
 ## Core Features
 
-### 1. All-in-One Multi-Chain Asset Dashboard
-- **7 Chains in One View:** Scans Ethereum, Arbitrum, Base, Optimism, Polygon, BSC, and Solana balances, DeFi positions, perpetual futures, and prediction markets.
-- **Multi-Address Bundle & Instant Switching:** Save labeled EVM and Solana wallets to your account, switch between addresses with 0ms cached state transitions, or click **All Wallets** to aggregate every address together.
-- **6 Display Currencies:** Switch portfolio totals across `USD`, `EUR`, `GBP`, `JPY`, `SGD`, and `IDR`.
-- **On-Chain Activity Feed:** View recent multi-chain transactions directly inside the workspace.
+### 1. All-in-One Multi-Chain &amp; Off-Chain Asset Dashboard
+- **7 Chains in One View:** Concurrent on-chain scanning across **Ethereum, Arbitrum, Base, Optimism, Polygon, BNB Chain, and Solana** (native balances, ERC-20/SPL tokens, on-chain RWA `XAUT`/`PAXG`, Aave V3 lending, Hyperliquid L1 perps, and Polymarket positions).
+- **4-Tab Manual Asset Tracker:** Track **Crypto** (5,000+ CMC coins with debounced server-side search), **Tokenized RWA** (84 asset-backed gold, silver, stock, ETF &amp; treasury tokens), **Cash / Fiat** (~162 world currencies with country flags &amp; live FX), and **Physical Gold &amp; Silver** (`g` / `oz` with live bullion spot prices) with automatic duplicate merging.
+- **Multi-Wallet Bundle &amp; Instant Switching:** Save labeled EVM &amp; Solana wallets, aggregate them with **All Wallets**, and enjoy a smooth **Sync Overlay with Tip of the Day**.
+- **~162 Global Display Currencies:** Searchable currency modal with country flags and live FX conversion.
+- **DeBank-Style Multi-Chain Activity:** Unified history across Ethereum, Arbitrum, Base, Optimism, Polygon, Solana, and Hyperliquid L1 (ERC-20 transfers, perp fills + realized PnL, deposits/withdrawals) with chain filters, category filters, search, and block explorer links.
 
-### 2. AI Portfolio Analytics & DeFi Risk Audit
+### 2. AI Portfolio Intelligence &amp; CMC Risk Audit
 <p align="center">
   <img src="./web/public/screenshots/advisor.png" alt="Prism AI Analytics" width="100%" />
 </p>
 
-- **Portfolio Health Score (0-100):** Evaluates DeFi collateral safety, perp liquidation distance, idle capital, and 24h spot drawdown.
-- **Prioritized Action Queue:** Surfaces ranked recommendations with estimated annual dollar impact.
-- **Portfolio Gainers & Losers (24h):** Ranks every token by exact 24h USD contribution and portfolio weight.
-- **Conditional DeFi Stress Simulator:** Appears automatically when active borrow positions are detected, letting you simulate 5% to 60% collateral drops before liquidation.
-- **Token Approval Security:** Flags high-risk unlimited ERC-20 allowances.
+- **Strict Portfolio-Only AI Advisor:** Context is strictly locked to the user's actual held spot tokens, open perp positions, DeFi positions, and manual Cash/Metals/RWA.
+- **CMC Market Regime &amp; Portfolio Alignment:** Compares live CMC Fear &amp; Greed, BTC/ETH Dominance, and Global Market Cap against your leverage and debt exposure.
+- **CMC Liquidity &amp; Dilution Audit:** Flags held tokens with low circulating float (`< 35%`, high unlock/dilution risk) or thin 24h Volume/MCap liquidity (`< 1.5%`).
+- **Tokenized Gold vs. Physical Spot Parity:** Live premium/discount spread comparing `XAUT` and `PAXG` prices against physical spot Gold (`XAU`).
+- **DeFi Liquidation Simulator &amp; Approval Audit:** Simulate `-10%` to `-70%` collateral drops on Aave V3 positions (with live pool APYs) and flag unlimited ERC-20 approvals.
+- **Global Tax Center:** Multi-jurisdiction crypto tax reporting with selectable **FIFO / LIFO / AVG** cost-basis accounting, realized/unrealized PnL, DeFi income summary, **Tax-Loss Harvesting** candidates, and one-click **CSV / JSON** exports.
 
-### 3. Opportunity Finder (Yield & Perpetuals)
+### 3. Opportunity Finder (Yield &amp; 10-Venue Perpetuals)
 <table>
   <tr>
     <td width="50%">
@@ -50,15 +122,15 @@
       <p align="center"><sub><strong>Idle Yield Finder:</strong> Matches uninvested tokens against audited pools with TVL &gt; $5M.</sub></p>
     </td>
     <td width="50%">
-      <img src="./web/public/screenshots/perp.png" alt="4-Venue Perp Funding Matrix" width="100%" />
-      <p align="center"><sub><strong>Perp Funding &amp; Fee Matrix:</strong> Live funding APR &amp; maker/taker bps across Hyperliquid, Binance, Bybit &amp; dYdX.</sub></p>
+      <img src="./web/public/screenshots/perp.png" alt="10-Venue Perp Funding Matrix" width="100%" />
+      <p align="center"><sub><strong>10-Venue CEX &amp; DEX Perp Matrix:</strong> Live funding APR &amp; maker/taker bps across Hyperliquid, dYdX v4, Orderly, Paradex, Binance, Bybit, OKX, Bitget, Gate.io &amp; MEXC.</sub></p>
     </td>
   </tr>
 </table>
 
-### 4. Shareable PnL Cards & Chrome Extension
-- **3 PnL Card Themes:** Choose between **Obsidian**, **Carbon**, and **Receipt** styles, toggle **Hide $** for safe sharing, and export crisp `1200x675` PNG cards.
-- **Public Profile Links:** Share verified portfolio recaps at `prism.aethereal.top/u/<handle>`.
+### 4. Portfolio Flex Cards &amp; Public Profile
+- **HD PNG Flex Cards (`1200x675`):** 3 themes (**Obsidian**, **Carbon**, **Receipt**), **Hide $** privacy mode, custom Prism duotone vector icons, active chain logos, glowing equity curve, allocation bar, and real official coin logos via CORS-safe icon proxy.
+- **Public Profile Links:** Share read-only portfolio recaps at `prism.aethereal.top/u/<handle>`.
 - **Browser Extension (Manifest V3):** Located in [`./extension`](./extension) for quick wallet lookups while browsing.
 
 ---
@@ -66,8 +138,8 @@
 ## Project Structure
 
 ```text
-reality-check/
-├── backend/              # Go HTTP API server (multi-chain scanner, AI advisor, auth & wallet routes)
+prism/
+├── backend/              # Go HTTP API server (7-chain scanner, CMC Pro client & SHA-256 receipts, AI advisor)
 ├── web/                  # React + TypeScript + Vite PWA frontend
 │   └── public/
 │       ├── icon.svg      # Official Prism brand mark
@@ -76,35 +148,34 @@ reality-check/
 │   └── schema.sql        # Database schema & Row Level Security policies
 ├── extension/            # Chrome Manifest V3 extension
 ├── tests/
-│   └── e2e_prism.py      # Automated Playwright E2E test suite
-└── docs/
-    └── UAT.md            # User Acceptance Testing report
+│   └── e2e_prism.py      # Automated 17-case Playwright E2E test suite
+├── docs/
+│   ├── UAT.md            # User Acceptance Testing report (25/25 PASS)
+│   └── SUBMISSION_CHECKLIST.md  # DoraHacks & X (#BuildwithCMC) submission guide
+└── LICENSE               # MIT License
 ```
 
 ---
 
 ## Quick Start
 
-### 1. Database Setup
-Run [`supabase/schema.sql`](./supabase/schema.sql) in your Supabase SQL Editor to create the `profiles`, `saved_wallets`, `holdings`, and `alerts` tables with Row Level Security.
-
-### 2. Backend (`:8080`)
-Copy `backend/.env.example` to `backend/.env`, fill in your environment variables, then run:
+### 1. Backend (`:8080`)
+Copy `backend/.env.example` to `backend/.env` and set `CMC_API_KEY` (plus optional LLM/Supabase keys), then run:
 ```powershell
 cd backend
-go build -o catalyst-radar.exe .
-.\catalyst-radar.exe
+go build -o prism-server.exe .
+.\prism-server.exe
 ```
 
-### 3. Frontend (`:5173`)
-Copy `web/.env.example` to `web/.env`, fill in your project keys, then run:
+### 2. Frontend (`:5173`)
+Copy `web/.env.example` to `web/.env`, then run:
 ```powershell
 cd web
 npm install
 npm run dev
 ```
 
-### 4. Production Build
+### 3. Production Build
 ```powershell
 cd web
 npm run build
@@ -112,16 +183,16 @@ npm run build
 
 ---
 
-## Testing & Verification
+## Testing &amp; Verification
 
 All automated unit and end-to-end tests are documented in [`docs/UAT.md`](./docs/UAT.md):
 
 ```powershell
-# Go Backend Unit Tests (7/7 PASS)
+# Go Backend Unit Tests (8/8 PASS, including official CMC Pro schema checks)
 cd backend
 go test -v ./...
 
-# Playwright E2E Suite (8/8 PASS, 0 console/page errors)
+# Playwright E2E Suite (17/17 PASS, full auth login/logout + 0 console/page errors)
 python tests/e2e_prism.py
 ```
 

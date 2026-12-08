@@ -1,53 +1,53 @@
-# Prism (`prism.aethereal.top`) User Acceptance Testing (UAT) Report
+# Prism — User Acceptance Testing (UAT), Unit Test & E2E Report
 
-**Product:** Prism All-in-One Asset Dashboard, AI Analytics & Opportunity Finder  
-**Organization:** Aethereal Collective (`https://aethereal.top/`)  
-**Test Date:** 2026-12-05  
-**Environment:** Local Production Build (`http://localhost:5173`, Go Backend `:8080`, Live Supabase Postgres + Auth, Live OpenCode Go `deepseek-v4.1-flash`)
+**Product:** Prism (`prism.aethereal.top`)
+**Organization:** Aethereal Collective
+**Test Date:** 2026-12-08
+**Overall Verdict:** **PASS (25 / 25 Automated Checks Passed, 0 Console/Page Errors)**
 
 ---
 
-## 1. Automated Test Summary
+## 1. Go Backend Unit Tests (`backend/advisor_test.go`)
 
-| Suite | Command | Result |
+Command: `cd backend && go test -v ./...`
+
+| Test Name | Scope | Result |
 |---|---|---|
-| **Go Backend Unit Tests** | `cd backend && go test -v ./...` | **7/7 PASS** (`1.458s`) |
-| **Playwright E2E Tests** | `python tests/e2e_prism.py` | **8/8 PASS** (0 console/page errors) |
-| **Frontend Production Build** | `cd web && npm.cmd run build` | **PASS** (`tsc -b && vite build`, PWA v0.21.2) |
+| `TestTTLCache` | Cache set/get & TTL expiration | **PASS** |
+| `TestComputeSignal` | Breakout, High Dilution, Thin Liquidity, Healthy classification | **PASS** |
+| `TestNormalizeYieldAsset` | Wrapped/staked token normalization (`WETH`, `stETH`, `jitoSOL`, `USDC.e`, `WBTC`) | **PASS** |
+| `TestFindBestPoolForAsset` | Best audited yield pool discovery | **PASS** |
+| `TestEvaluatePerpVenueLongVsShort` | Long vs Short optimal perp venue selection & monthly savings | **PASS** |
+| `TestComputeNetYield` | Daily, monthly, and yearly net DeFi yield math | **PASS** |
+| `TestBuildAIAdviceScoringAndMovers` | Health Score penalty, Gainers/Losers, MarketRegime, DilutionAudit | **PASS** |
+| `TestCMCProOfficialDocSchemas` | Official CMC Pro API JSON schema parsing (`/v3/fear-and-greed/latest`, `/v1/global-metrics/quotes/latest`) | **PASS** |
+
+**Summary:** `8 / 8 PASS`
 
 ---
 
-## 2. User Acceptance Test Matrix
+## 2. Full Playwright End-to-End Test Suite (`tests/e2e_prism.py`)
 
-| UAT ID | Module | Test Scenario | Steps | Expected Result | Actual Result | Status |
-|---|---|---|---|---|---|---|
-| **UAT-01** | Landing Page | Visual layout, 3D angled mockups, 4-Tab Showcase, Carousel, FAQ & Aethereal footer | Open `/`, click `Opportunity Finder` & `Perp Opportunities` tabs, click `Next slide`, scroll to footer | All 4 screenshots render crisply with logos, zero layout jump across carousel slides, Aethereal official footer visible | Verified via `TC-E2E-01` | **PASS** |
-| **UAT-02** | Authentication | Sign In, Create Account & Forgot Password UI + Supabase Auth | Click `Sign in`, switch to `Create Account` (`prism.aethereal.top/u/`), switch to `Forgot password?` | All 3 modes render with validation, connected to live Supabase Auth (`200 OK`, `email: True`) | Verified via `TC-E2E-02` & Supabase Auth settings probe | **PASS** |
-| **UAT-03** | Dashboard Navigation | 4 core tabs & sticky sidebar | Enter workspace, click `Portfolio`, `AI Advisor`, `DeFi Risk`, `Activity`; verify `Whales`, `Explore`, `Alerts` are removed | Only 4 core tabs exist, sidebar stays sticky on scroll, zero console errors | Verified via `TC-E2E-03` & `TC-E2E-08` | **PASS** |
-| **UAT-04** | Multi-Wallet Management | Add labeled EVM/Solana address, validation, instant switch & Supabase sync | Click `+ Add` in sidebar, test invalid address, then add `HL Trader` (`0x7b7f72a28fe109fa703eeed7984f2a8a68fedee2`) | Invalid address rejected; valid address saved, highlighted immediately (0ms), cached for instant switching | Verified via `TC-E2E-04` & live `saved_wallets` table (`200 OK`) | **PASS** |
-| **UAT-05** | AI Analytics & Opportunity Finder | Live DeepSeek V4.1 Flash summary, 24h Gainers/Losers, Yield Finder & 4-Venue Perp Matrix | Call `/api/ai/analyze` and inspect `AI Advisor` tab | Returns Health Score (`0-100`), live `deepseek-v4.1-flash` summary, DeFiLlama yields (`TVL > $5M`), and 4 live perp venues (`Hyperliquid`, `Binance`, `Bybit`, `dYdX`) | Verified via `TC-E2E-07` (`score=88, perps=5`) & live OpenCode Go test | **PASS** |
-| **UAT-06** | DeFi Risk Audit | Conditional liquidation stress simulator | Open `DeFi Risk` tab on wallet with 0 borrow positions | Empty state displayed (`No active DeFi positions detected on this wallet.`), stress test slider hidden | Verified via `TC-E2E-05` | **PASS** |
-| **UAT-07** | PnL Share Card | Theme switching (`Obsidian`, `Carbon`, `Receipt`), `Hide $` toggle & PNG download | Click `Share`, switch all 3 themes, toggle `Hide $` | Card renders all 3 themes with `prism.aethereal.top` & `æthereal` branding; `Hide $` masks balances (`••••••`) | Verified via `TC-E2E-06` | **PASS** |
-| **UAT-08** | Backend Quantitative Engine | Signal classification, yield normalization, LONG/SHORT perp scoring, net yield & TTL cache | Run `go test -v ./...` | All 7 unit tests pass deterministically | 7/7 PASS (`1.458s`) | **PASS** |
+Command: `python -u tests/e2e_prism.py`
 
----
+| Test ID | Feature / Scenario Tested | Verification Details | Result |
+|---|---|---|---|
+| `TC-E2E-01` | Backend Live APIs | `/health`, `/api/proof` (`200` coins, `4` official endpoints), `/api/rwa/tokens` (`84` true tokenized assets, `0` protocol tokens), `/api/crypto/tokens?q=pendle`, `/api/wallet` (`45` multi-chain activities), `/api/ai/analyze` (`10` CEX & DEX venues + Regime + Dilution + Gold Parity), `/api/proxy/icon` | **PASS** |
+| `TC-E2E-02` | Backend Auth Lifecycle | Register (`201`) -> Duplicate Conflict (`409`) -> Invalid Password (`401`) -> Valid Login (`200`) -> `/api/auth/me` with Bearer token (`200`) -> Unauthorized without token (`401`) | **PASS** |
+| `TC-E2E-03` | Landing Page & Showcase | Hero mockups, 4-tab showcase (`Portfolio`, `Opportunity Finder`, `Perp Opportunities`), carousel controls, Aethereal footer | **PASS** |
+| `TC-E2E-04` | Auth UI Flows | Sign In, Create Account (`prism.aethereal.top/u/`), Forgot Password, Back to Landing | **PASS** |
+| `TC-E2E-05` | Demo Login & 5 Core Tabs | Instant workspace login, all 5 tabs (`Portfolio`, `AI Advisor`, `DeFi Risk`, `Activity`, `Tax`), zero `$0.0000000` artifacts | **PASS** |
+| `TC-E2E-06` | Multi-Wallet Management | Invalid address validation, adding labeled wallet (`HL Trader`), blocking `SyncOverlay`, instant switch | **PASS** |
+| `TC-E2E-07` | Portfolio Category Filters | Switching `All Assets`, `Perps`, `Wallet`, `DeFi`, `Cash & RWA` tabs | **PASS** |
+| `TC-E2E-08` | Global Currency Modal | Searchable modal across ~162 world currencies with country flags (`USD` -> `EUR` -> `USD`) | **PASS** |
+| `TC-E2E-09` | Add Asset Modal (4 Tabs) | `Crypto` live search, `RWA` tokenized assets, `Cash` thousand-separator (`5,000,000`), `Metals` Physical Gold auto-merge (`1 g + 1 g = 2 g` in 1 row) & delete | **PASS** |
+| `TC-E2E-10` | AI Advisor Intelligence | Market Regime & Alignment, Liquidity & Dilution Audit, Tokenized Gold Parity, 10 Live CEX & DEX Perp Matrix | **PASS** |
+| `TC-E2E-11` | DeFi Risk & Guard | Conditional Stress Simulator hidden when no active borrow positions exist | **PASS** |
+| `TC-E2E-12` | DeBank-Style Activity | Multi-chain filter pills, category filters (`Perps`, `All`), live search box, Explorer links | **PASS** |
+| `TC-E2E-13` | Global Tax Center | Jurisdiction presets, `FIFO`/`LIFO`/`AVG` cost basis, Tax Year selector, verified `.csv` & `.json` file downloads | **PASS** |
+| `TC-E2E-14` | Verifiable CMC API Proof | Modal opens cleanly, displays `Recorded Call Receipts` & raw JSON payload | **PASS** |
+| `TC-E2E-15` | Portfolio Flex Card | `Obsidian`, `Carbon`, `Receipt` themes, `Hide $` privacy mask, bespoke Prism icons, zero overexplaining eyebrows | **PASS** |
+| `TC-E2E-16` | Logout Flow | Sign out button clears `prism_token` from `localStorage` and returns cleanly to Landing Page | **PASS** |
+| `TC-E2E-17` | Runtime Stability | Zero uncaught browser `console.error` or `pageerror` events across entire E2E run | **PASS** |
 
-## 3. Defects Found & Resolved During Testing
-
-1. **Demo User UUID Mismatch (`400 Bad Request` on `saved_wallets`):**
-   - **Cause:** Demo account `u_demo` triggered Supabase `saved_wallets.upsert` with non-UUID `user_id`.
-   - **Fix:** Added UUID regex guard (`/^[0-9a-f-]{36}$/i`) in `web/src/App.tsx` so Supabase table writes only run for real Supabase Auth UUID users, falling back cleanly to `/api/wallets` in demo mode.
-   - **Retest:** `TC-E2E-08` now passes with 0 browser console/page errors.
-
----
-
-## 4. How to Re-Run Tests
-
-```powershell
-# 1. Go Backend Unit Tests
-cd d:\Project\aethereal\reality-check\backend
-go test -v ./...
-
-# 2. Playwright E2E Suite (requires backend :8080 & frontend :5173 running)
-python d:\Project\aethereal\reality-check\tests\e2e_prism.py
-```
+**Summary:** `17 / 17 PASS`

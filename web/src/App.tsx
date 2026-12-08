@@ -2,30 +2,53 @@ import { useEffect, useRef, useState } from "react";
 import { Skeleton } from "skullet/react";
 import {
   Check,
+  ChevronDown,
   History,
   Layers,
   LayoutDashboard,
   Link2,
   LogOut,
+  Plus,
+  ReceiptText,
   Share2,
   ShieldAlert,
+  ShieldCheck,
   Sparkles,
   Trash2,
   Wallet
 } from "lucide-react";
 import type { AIAdvisorReport, CoinMarket, Holding, WalletScanResult } from "./types";
-import { CURRENCIES, type CurrencyCode, formatMoney, formatPct } from "./lib/utils";
+import {
+  CURRENCIES,
+  TROY_OZ_TO_GRAMS,
+  type CurrencyCode,
+  type ManualAsset,
+  evaluateManualAssetUSD,
+  formatMoney,
+  formatPct,
+  loadCMCCryptoTokens,
+  loadCMCRWATokens,
+  loadLiveFXRates,
+  loadMetalSpotPrices
+} from "./lib/utils";
 import { isSupabaseConfigured, supabase, type SavedWalletRow } from "./lib/supabase";
 import { CoinDrawer } from "./components/CoinDrawer";
 import { ChainIcon, CoinIcon, ProtocolIcon } from "./components/Sparkline";
 import { ShareModal } from "./components/ShareModal";
+import type { FlexHolding } from "./lib/shareCard";
+import { CurrencyModal } from "./components/CurrencyModal";
+import { AddAssetModal, ManualAssetAvatar } from "./components/AddAssetModal";
+import { SyncOverlay } from "./components/SyncOverlay";
+import { ActivityFeed } from "./components/ActivityFeed";
+import { CMCProofModal } from "./components/CMCProofModal";
+import { TaxCenter } from "./components/TaxCenter";
 import { LandingPage } from "./components/LandingPage";
 import { AuthPage } from "./components/AuthPage";
 import { PublicProfile } from "./components/PublicProfile";
 import { MiniAreaSpark, ProgressRing } from "./components/DashboardWidgets";
 import { AIAdvisorPanel } from "./components/AIAdvisorPanel";
 
-type NavSection = "overview" | "advisor" | "risk" | "activity";
+type NavSection = "overview" | "advisor" | "risk" | "activity" | "tax";
 
 interface UserInfo {
   id: string;
@@ -45,12 +68,92 @@ export function App() {
   });
 
   const [section, setSection] = useState<NavSection>("overview");
-  const [currency, setCurrency] = useState<CurrencyCode>("USD");
+  const [portfolioTab, setPortfolioTab] = useState<"all" | "perps" | "tokens" | "defi" | "offchain">("all");
+  const [currency, setCurrency] = useState<CurrencyCode>(
+    () => localStorage.getItem("prism_currency") || "USD"
+  );
+  const [currencyModalOpen, setCurrencyModalOpen] = useState(false);
+  const [addAssetOpen, setAddAssetOpen] = useState(false);
+  const [proofOpen, setProofOpen] = useState(false);
+  function mergeManualAssets(list: ManualAsset[]): ManualAsset[] {
+    const map = new Map<string, ManualAsset>();
+    for (const item of list) {
+      const key = `${item.category}:${item.symbol.toUpperCase()}`;
+      const existing = map.get(key);
+      if (!existing) {
+        map.set(key, { ...item });
+      } else {
+        let addedAmt = item.amount;
+        if (item.category === "metal" && existing.unit !== item.unit) {
+          // Convert incoming unit to existing item's unit
+          if (existing.unit === "g" && item.unit === "oz") {
+            addedAmt = item.amount * TROY_OZ_TO_GRAMS;
+          } else if (existing.unit === "oz" && item.unit === "g") {
+            addedAmt = item.amount / TROY_OZ_TO_GRAMS;
+          }
+        }
+        map.set(key, {
+          ...existing,
+          amount: Math.round((existing.amount + addedAmt) * 1e6) / 1e6,
+          logoUrl: existing.logoUrl || item.logoUrl,
+          coinId: existing.coinId || item.coinId,
+          customPriceUSD: item.customPriceUSD ?? existing.customPriceUSD
+        });
+      }
+    }
+    return Array.from(map.values());
+  }
+
+  const [manualAssets, setManualAssets] = useState<ManualAsset[]>(() => {
+    try {
+      const raw = localStorage.getItem("prism_manual_assets");
+      if (raw) {
+        const merged = mergeManualAssets(JSON.parse(raw));
+        localStorage.setItem("prism_manual_assets", JSON.stringify(merged));
+        return merged;
+      }
+    } catch {}
+    return [];
+  });
+  const [, setFxTick] = useState(0);
+
+  useEffect(() => {
+    Promise.all([
+      loadLiveFXRates(),
+      loadMetalSpotPrices(),
+      loadCMCRWATokens(),
+      loadCMCCryptoTokens()
+    ]).then(() => setFxTick((n) => n + 1));
+  }, []);
+
+  function handleAddManualAsset(asset: ManualAsset) {
+    setManualAssets((prev) => {
+      const next = mergeManualAssets([...prev, asset]);
+      localStorage.setItem("prism_manual_assets", JSON.stringify(next));
+      return next;
+    });
+  }
+
+  function handleRemoveManualAsset(id: string) {
+    setManualAssets((prev) => {
+      const next = prev.filter((a) => a.id !== id);
+      localStorage.setItem("prism_manual_assets", JSON.stringify(next));
+      return next;
+    });
+  }
   const [walletInput, setWalletInput] = useState(
     () => localStorage.getItem("prism_active_wallet") || ""
   );
   const [scanning, setScanning] = useState(false);
+  const [syncLabel, setSyncLabel] = useState("Syncing wallet...");
   const [walletData, setWalletData] = useState<WalletScanResult | null>(null);
+
+  useEffect(() => {
+    document.body.style.overflow = scanning ? "hidden" : "";
+    return () => {
+      document.body.style.overflow = "";
+    };
+  }, [scanning]);
   const [holdings, setHoldings] = useState<Holding[]>([]);
   const [totalUSD, setTotalUSD] = useState(0);
   const [totalPnLUSD, setTotalPnLUSD] = useState(0);
@@ -85,7 +188,17 @@ export function App() {
   async function runAIAnalysis(targetWallet?: WalletScanResult, force = false) {
     const w = targetWallet || walletData;
     if (!w) return;
-    const key = w.address.toLowerCase();
+    const manualPayload = manualAssets.map((a) => ({
+      category: a.category,
+      symbol: a.symbol,
+      label: a.label,
+      amount: a.amount,
+      unit: a.unit,
+      value_usd: evaluateManualAssetUSD(a)
+    }));
+    const key = `${w.address.toLowerCase()}_${manualPayload.length}_${Math.round(
+      manualPayload.reduce((s, m) => s + m.value_usd, 0)
+    )}`;
     if (!force && aiCacheRef.current[key]) {
       setAiReport(aiCacheRef.current[key]);
       return;
@@ -95,7 +208,7 @@ export function App() {
       const res = await fetch("/api/ai/analyze", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ wallet: w })
+        body: JSON.stringify({ wallet: w, manual_assets: manualPayload })
       });
       if (res.ok) {
         const rep: AIAdvisorReport = await res.json();
@@ -111,7 +224,7 @@ export function App() {
     if (walletData) {
       runAIAnalysis(walletData);
     }
-  }, [walletData]);
+  }, [walletData, manualAssets]);
 
   async function scanBundle(force = false) {
     if (!token || savedWallets.length === 0) return;
@@ -124,6 +237,7 @@ export function App() {
     scanAbortRef.current?.abort();
     const ctrl = new AbortController();
     scanAbortRef.current = ctrl;
+    setSyncLabel(`All Wallets (${savedWallets.length})`);
     setScanning(true);
     try {
       const res = await fetch("/api/wallet/bundle", {
@@ -159,6 +273,11 @@ export function App() {
     scanAbortRef.current?.abort();
     const ctrl = new AbortController();
     scanAbortRef.current = ctrl;
+    const matched = savedWallets.find((w) => w.address.toLowerCase() === key);
+    const shortAddr = address.trim()
+      ? `${address.trim().slice(0, 6)}..${address.trim().slice(-4)}`
+      : "Default Wallet";
+    setSyncLabel(matched ? `${matched.label} (${shortAddr})` : shortAddr);
     setScanning(true);
     try {
       const url = address
@@ -294,16 +413,6 @@ export function App() {
     setUser(null);
   }
 
-  async function handleInstantDemo() {
-    const res = await fetch("/api/auth/login", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: "reza@prism.markets", password: "prism123" })
-    });
-    const data = await res.json();
-    if (res.ok) handleAuthenticated(data.token, data.user);
-  }
-
   const isValidAddress = (v: string) =>
     /^0x[a-fA-F0-9]{40}$/.test(v) || /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(v);
 
@@ -436,22 +545,152 @@ export function App() {
         />
       );
     }
-    return <LandingPage onOpenAuth={(m) => setAuthScreen(m)} onInstantDemo={handleInstantDemo} />;
+    return <LandingPage onOpenAuth={(m) => setAuthScreen(m)} />;
   }
 
   const navItems: { id: NavSection; label: string; icon: typeof LayoutDashboard }[] = [
     { id: "overview", label: "Portfolio", icon: LayoutDashboard },
     { id: "advisor", label: "AI Advisor", icon: Sparkles },
     { id: "risk", label: "DeFi Risk", icon: ShieldAlert },
-    { id: "activity", label: "Activity", icon: History }
+    { id: "activity", label: "Activity", icon: History },
+    { id: "tax", label: "Tax", icon: ReceiptText }
   ];
 
-  const netWorth = walletData?.total_net_worth_usd ?? totalUSD;
+  const offchainUSD = manualAssets.reduce((sum, a) => sum + evaluateManualAssetUSD(a), 0);
+  const netWorth = (walletData?.total_net_worth_usd ?? totalUSD) + offchainUSD;
   const hf = walletData?.overall_health_factor ?? 99;
+
+  // Compute live PnL & top holdings for PnL Share Card from actual active portfolio
+  const spotDeltaUSD = (walletData?.tokens || []).reduce(
+    (sum, t) => sum + t.value_usd * ((t.change_24h || 0) / 100),
+    0
+  );
+  const perpPnlUSD = (walletData?.perp_positions || []).reduce(
+    (sum, p) => sum + (p.unrealized_pnl_usd || 0),
+    0
+  );
+  const perpMarginUSD = (walletData?.perp_positions || []).reduce(
+    (sum, p) => sum + (p.margin_usd || 0),
+    0
+  );
+  const predPnlUSD = (walletData?.prediction_positions || []).reduce(
+    (sum, pr) => sum + (pr.pnl_usd || 0),
+    0
+  );
+  const livePnLUSD = walletData ? spotDeltaUSD + perpPnlUSD + predPnlUSD : totalPnLUSD;
+  const activeCapitalBase =
+    perpMarginUSD + (walletData?.wallet_usd || 0) + (walletData?.defi_net_usd || 0) + offchainUSD;
+  const livePnLPct = (() => {
+    if (!walletData) return totalPnLPct;
+    if (netWorth > 0) {
+      const pctOnNetWorth = (livePnLUSD / Math.max(1, netWorth - livePnLUSD)) * 100;
+      // When large idle cross-margin dilutes percentage below 0.05%, show ROE on active deployed capital
+      if (Math.abs(pctOnNetWorth) < 0.05 && activeCapitalBase > 0 && Math.abs(livePnLUSD) > 0.01) {
+        return (livePnLUSD / activeCapitalBase) * 100;
+      }
+      return pctOnNetWorth;
+    }
+    return aiReport?.total_24h_delta_pct ?? 0;
+  })();
+
+  const shareHoldings: FlexHolding[] = (() => {
+    const agg = new Map<string, FlexHolding>();
+    const pushItem = (item: Omit<FlexHolding, "weight_pct">) => {
+      if (item.value_usd <= 0) return;
+      const key = `${item.kind}:${item.symbol.toUpperCase()}`;
+      const existing = agg.get(key);
+      if (!existing) {
+        agg.set(key, { ...item, weight_pct: 0 });
+      } else {
+        const nextVal = existing.value_usd + item.value_usd;
+        const nextPnl = existing.pnl_usd + item.pnl_usd;
+        const weightedPct =
+          nextVal > 0
+            ? (existing.pnl_pct * existing.value_usd + item.pnl_pct * item.value_usd) / nextVal
+            : existing.pnl_pct;
+        agg.set(key, {
+          ...existing,
+          amount: existing.amount + item.amount,
+          value_usd: nextVal,
+          pnl_usd: nextPnl,
+          pnl_pct: weightedPct,
+          coin_id: existing.coin_id || item.coin_id,
+          logo_url: existing.logo_url || item.logo_url
+        });
+      }
+    };
+
+    if (walletData) {
+      for (const p of walletData.perp_positions || []) {
+        pushItem({
+          id: `perp_${p.market}`,
+          symbol: p.market,
+          name: `${p.side} ${p.leverage}x · ${p.protocol}`,
+          amount: p.leverage,
+          value_usd: p.size_usd,
+          pnl_usd: p.unrealized_pnl_usd,
+          pnl_pct: p.margin_usd > 0 ? (p.unrealized_pnl_usd / p.margin_usd) * 100 : 0,
+          kind: "perp"
+        });
+      }
+      for (const t of walletData.tokens || []) {
+        pushItem({
+          id: `spot_${t.symbol}`,
+          symbol: t.symbol,
+          name: t.name,
+          amount: t.balance,
+          value_usd: t.value_usd,
+          pnl_usd: t.value_usd * ((t.change_24h || 0) / 100),
+          pnl_pct: t.change_24h || 0,
+          kind: "spot",
+          coin_id: t.coin_id
+        });
+      }
+      for (const a of manualAssets) {
+        const v = evaluateManualAssetUSD(a);
+        pushItem({
+          id: a.id,
+          symbol: a.symbol,
+          name: a.label,
+          amount: a.amount,
+          value_usd: v,
+          pnl_usd: 0,
+          pnl_pct: 0,
+          kind: a.category === "crypto" ? "spot" : a.category,
+          coin_id: a.coinId,
+          logo_url: a.logoUrl
+        });
+      }
+    } else {
+      for (const h of holdings) {
+        pushItem({
+          id: h.id,
+          symbol: h.symbol,
+          name: h.name,
+          amount: h.amount,
+          value_usd: h.value_usd,
+          pnl_usd: h.pnl_usd,
+          pnl_pct: h.pnl_pct,
+          kind: "spot"
+        });
+      }
+    }
+
+    const list = Array.from(agg.values()).sort((a, b) => b.value_usd - a.value_usd);
+    const totalSum = Math.max(1, list.reduce((s, x) => s + x.value_usd, 0));
+    return list.map((x) => ({ ...x, weight_pct: (x.value_usd / totalSum) * 100 }));
+  })();
+
+  const activeChainNames = Array.from(
+    new Set([
+      ...(walletData?.chains || []).filter((c) => c.total_usd > 0).map((c) => c.chain),
+      ...(walletData?.perp_positions || []).map((p) => p.chain)
+    ])
+  );
 
   return (
     <div className="flex min-h-screen bg-[#0E1013] text-[#F2F2EF]">
-      <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col justify-between overflow-y-auto border-r border-white/[0.08] bg-[#12151B] p-5 md:flex">
+      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col justify-between overflow-y-auto border-r border-white/[0.08] bg-[#12151B] p-5 md:flex">
         <div className="space-y-7">
           <div className="flex items-center gap-2.5 px-2">
             <div className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/10 bg-[#15181F]">
@@ -609,17 +848,16 @@ export function App() {
         <div className="space-y-3 border-t border-white/[0.08] pt-4">
           <div className="flex items-center justify-between px-1">
             <span className="text-xs text-[#828894]">Currency</span>
-            <select
-              value={currency}
-              onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
-              className="rounded-lg border border-white/10 bg-[#15181F] px-2 py-1 font-mono text-xs font-medium text-[#F2F2EF] focus:outline-none"
+            <button
+              onClick={() => setCurrencyModalOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-[#15181F] px-2.5 py-1.5 font-mono text-xs font-medium text-[#F2F2EF] transition-colors hover:border-[#A3F7BF]/50 hover:text-[#A3F7BF] cursor-pointer"
             >
-              {(Object.keys(CURRENCIES) as CurrencyCode[]).map((code) => (
-                <option key={code} value={code}>
-                  {code}
-                </option>
-              ))}
-            </select>
+              <span>{currency}</span>
+              <span className="text-[10px] text-[#7C828D]">
+                {(CURRENCIES[currency]?.symbol || "$").trim()}
+              </span>
+              <ChevronDown className="h-3 w-3 text-[#7C828D]" />
+            </button>
           </div>
 
           <div className="flex items-center justify-between rounded-xl border border-white/[0.08] bg-[#15181F] px-3 py-2">
@@ -689,6 +927,22 @@ export function App() {
             </button>
 
             <button
+              onClick={() => setProofOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-[#15181F] px-3.5 py-1.5 text-xs font-medium text-[#D6D8DF] hover:border-[#A3F7BF]/40 hover:text-[#F2F2EF] cursor-pointer"
+            >
+              <ShieldCheck className="h-3.5 w-3.5 text-[#A3F7BF]" />
+              API Proof
+            </button>
+
+            <button
+              onClick={() => setAddAssetOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-[#15181F] px-3.5 py-1.5 text-xs font-medium text-[#F2F2EF] hover:border-[#A3F7BF]/40 hover:bg-[#1E232D] cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5 text-[#A3F7BF]" />
+              Add Asset
+            </button>
+
+            <button
               onClick={() => setShareOpen(true)}
               className="inline-flex items-center gap-1.5 rounded-full bg-[#A3F7BF] px-3.5 py-1.5 text-xs font-semibold text-[#0B0E11] hover:bg-[#8deea9] cursor-pointer"
             >
@@ -698,7 +952,7 @@ export function App() {
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-5xl flex-1 space-y-8 p-6 sm:p-8">
+        <main className="mx-auto w-full max-w-6xl flex-1 space-y-10 px-6 py-8 sm:px-10 sm:py-10">
           {section === "overview" && !walletData && (
             <Skeleton loading={true} id="wallet-overview-init" label="Scanning wallet">
               <div className="space-y-6">
@@ -715,97 +969,220 @@ export function App() {
           )}
           {section === "overview" && walletData && (
             <Skeleton loading={scanning} id="wallet-overview" label="Scanning wallet">
-              <>
-              <section className="flex flex-col justify-between gap-6 border-b border-white/[0.08] pb-8 lg:flex-row lg:items-end">
-                <div className="space-y-4">
-                  <div className="flex items-center gap-2.5 text-xs text-[#828894]">
-                    <span>Total Net Worth</span>
-                    <span className="rounded bg-white/[0.06] px-1.5 py-0.5 font-mono text-[11px] text-[#D6D8DF]">
-                      {currency}
-                    </span>
-                    {aiReport && (
-                      <span
-                        className={`font-mono ${
-                          aiReport.total_24h_delta_pct >= 0 ? "text-[#A3F7BF]" : "text-[#FF5A52]"
-                        }`}
-                      >
-                        {formatPct(aiReport.total_24h_delta_pct)} 24h
+              <div className="space-y-10">
+              <section className="space-y-7 border-b border-white/[0.08] pb-8">
+                <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
+                  <div className="space-y-3">
+                    <div className="flex items-center gap-2.5 text-xs text-[#828894]">
+                      <span>Total Net Worth</span>
+                      <span className="rounded bg-white/[0.06] px-1.5 py-0.5 font-mono text-[11px] text-[#D6D8DF]">
+                        {currency}
                       </span>
-                    )}
+                      {aiReport && (
+                        <span
+                          className={`font-mono ${
+                            aiReport.total_24h_delta_pct >= 0 ? "text-[#A3F7BF]" : "text-[#FF5A52]"
+                          }`}
+                        >
+                          {formatPct(aiReport.total_24h_delta_pct)} 24h
+                        </span>
+                      )}
+                    </div>
+                    <div className="font-display text-5xl font-semibold tracking-tight tabular-nums sm:text-6xl">
+                      {formatMoney(netWorth, currency)}
+                    </div>
                   </div>
-                  <div className="font-display text-4xl font-semibold tracking-tight tabular-nums sm:text-5xl">
-                    {formatMoney(netWorth, currency)}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-6 pt-1 text-xs">
-                    <div>
-                      <div className="text-[#7C828D]">Wallet</div>
-                      <div className="mt-0.5 font-mono text-sm font-medium text-[#F2F2EF]">
-                        {formatMoney(walletData.wallet_usd, currency)}
-                      </div>
-                    </div>
-                    <div className="h-6 w-px bg-white/[0.08]" />
-                    <div>
-                      <div className="text-[#7C828D]">DeFi Equity</div>
-                      <div className="mt-0.5 font-mono text-sm font-medium text-[#F2F2EF]">
-                        {formatMoney(walletData.defi_net_usd, currency)}
-                      </div>
-                    </div>
-                    <div className="h-6 w-px bg-white/[0.08]" />
-                    <div>
-                      <div className="text-[#7C828D]">Borrowed</div>
-                      <div className="mt-0.5 font-mono text-sm font-medium text-[#FF5A52]">
-                        {formatMoney(walletData.total_debt_usd, currency)}
-                      </div>
-                    </div>
-                    <div className="h-6 w-px bg-white/[0.08]" />
-                    <div>
-                      <div className="text-[#7C828D]">Perps Equity</div>
-                      <div className="mt-0.5 font-mono text-sm font-medium text-[#F2F2EF]">
-                        {formatMoney(walletData.perp_equity_usd || 0, currency)}
-                      </div>
-                    </div>
-                    <div className="h-6 w-px bg-white/[0.08]" />
-                    <div>
-                      <div className="text-[#7C828D]">Predictions</div>
-                      <div className="mt-0.5 font-mono text-sm font-medium text-[#F2F2EF]">
-                        {formatMoney(walletData.prediction_usd || 0, currency)}
-                      </div>
-                    </div>
-                    <div className="h-6 w-px bg-white/[0.08]" />
-                    <div>
-                      <div className="text-[#7C828D]">Net Yield / yr</div>
-                      <div
-                        className={`mt-0.5 font-mono text-sm font-semibold ${
-                          (walletData.yearly_yield_usd || 0) >= 0 ? "text-[#A3F7BF]" : "text-[#FF5A52]"
-                        }`}
-                      >
-                        {(walletData.yearly_yield_usd || 0) >= 0 ? "+" : ""}
-                        {formatMoney(walletData.yearly_yield_usd || 0, currency)}
-                      </div>
-                    </div>
-                    <div className="h-6 w-px bg-white/[0.08]" />
-                    <div>
-                      <div className="text-[#7C828D]">Health Factor</div>
-                      <div
-                        className={`mt-0.5 font-mono text-sm font-semibold ${
-                          hf < 1.2 ? "text-[#FF5A52]" : "text-[#A3F7BF]"
-                        }`}
-                      >
-                        {hf >= 99 ? "Safe" : hf.toFixed(2)}
+
+                  <div className="flex items-center gap-6">
+                    <MiniAreaSpark color="#A3F7BF" points={[22, 24, 23, 28, 31, 29, 36, 40]} />
+                    <div className="flex items-center gap-3">
+                      <ProgressRing
+                        pct={hf >= 99 ? 100 : Math.min(100, (hf / 3) * 100)}
+                        color={hf < 1.2 ? "#FF5A52" : "#A3F7BF"}
+                      />
+                      <div className="text-xs">
+                        <div className="text-[#7C828D]">Health</div>
+                        <div
+                          className={`font-mono text-sm font-semibold ${
+                            hf < 1.2 ? "text-[#FF5A52]" : "text-[#A3F7BF]"
+                          }`}
+                        >
+                          {hf >= 99 ? "Safe" : hf.toFixed(2)}
+                        </div>
                       </div>
                     </div>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-5">
-                  <MiniAreaSpark color="#A3F7BF" points={[22, 24, 23, 28, 31, 29, 36, 40]} />
-                  <ProgressRing
-                    pct={hf >= 99 ? 100 : Math.min(100, (hf / 3) * 100)}
-                    color={hf < 1.2 ? "#FF5A52" : "#A3F7BF"}
-                  />
+                <div className="grid grid-cols-2 gap-x-8 gap-y-5 border-t border-white/[0.06] pt-6 sm:grid-cols-4">
+                  <div>
+                    <div className="text-xs text-[#7C828D]">Wallet Spot</div>
+                    <div className="mt-1 font-mono text-base font-medium text-[#F2F2EF]">
+                      {formatMoney(walletData.wallet_usd, currency)}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-xs text-[#7C828D]">Perps Equity</div>
+                    <div className="mt-1 font-mono text-base font-medium text-[#F2F2EF]">
+                      {formatMoney(walletData.perp_equity_usd || 0, currency)}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-xs text-[#7C828D]">DeFi Equity</div>
+                    <div className="mt-1 font-mono text-base font-medium text-[#F2F2EF]">
+                      {formatMoney(walletData.defi_net_usd, currency)}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-xs text-[#7C828D]">Cash, Metals &amp; RWA</div>
+                    <div className="mt-1 font-mono text-base font-medium text-[#A3F7BF]">
+                      {formatMoney(offchainUSD, currency)}
+                    </div>
+                  </div>
+                  {(walletData.total_debt_usd > 0 ||
+                    (walletData.prediction_usd || 0) > 0 ||
+                    (walletData.yearly_yield_usd || 0) !== 0) && (
+                    <>
+                      <div>
+                        <div className="text-xs text-[#7C828D]">Borrowed Debt</div>
+                        <div className="mt-1 font-mono text-base font-medium text-[#FF5A52]">
+                          {formatMoney(walletData.total_debt_usd, currency)}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-xs text-[#7C828D]">Predictions</div>
+                        <div className="mt-1 font-mono text-base font-medium text-[#F2F2EF]">
+                          {formatMoney(walletData.prediction_usd || 0, currency)}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-xs text-[#7C828D]">Net Yield / yr</div>
+                        <div
+                          className={`mt-1 font-mono text-base font-semibold ${
+                            (walletData.yearly_yield_usd || 0) >= 0 ? "text-[#A3F7BF]" : "text-[#FF5A52]"
+                          }`}
+                        >
+                          {(walletData.yearly_yield_usd || 0) >= 0 ? "+" : ""}
+                          {formatMoney(walletData.yearly_yield_usd || 0, currency)}
+                        </div>
+                      </div>
+                    </>
+                  )}
                 </div>
               </section>
 
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#12151B] p-1">
+                  {(
+                    [
+                      { id: "all", label: "All Assets", count: null },
+                      { id: "perps", label: "Perps", count: walletData.perp_positions?.length || 0 },
+                      { id: "tokens", label: "Wallet", count: walletData.tokens?.length || 0 },
+                      { id: "defi", label: "DeFi", count: walletData.defi_positions?.length || 0 },
+                      { id: "offchain", label: "Cash & RWA", count: manualAssets.length }
+                    ] as const
+                  ).map((t) => (
+                    <button
+                      key={t.id}
+                      onClick={() => setPortfolioTab(t.id)}
+                      className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                        portfolioTab === t.id
+                          ? "bg-[#A3F7BF] font-semibold text-[#0B0E11]"
+                          : "text-[#828894] hover:text-[#F2F2EF]"
+                      }`}
+                    >
+                      <span>{t.label}</span>
+                      {t.count !== null && (
+                        <span
+                          className={`font-mono text-[10px] ${
+                            portfolioTab === t.id ? "text-[#0B0E11]/75" : "text-[#6B717D]"
+                          }`}
+                        >
+                          {t.count}
+                        </span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {(portfolioTab === "offchain" || (portfolioTab === "all" && manualAssets.length > 0)) && (
+              <section className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <h2 className="font-display text-base font-semibold">Cash, Physical Metals &amp; RWA</h2>
+                  <button
+                    onClick={() => setAddAssetOpen(true)}
+                    className="inline-flex items-center gap-1 text-xs font-medium text-[#A3F7BF] hover:underline cursor-pointer"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Add Asset
+                  </button>
+                </div>
+
+                <div className="divide-y divide-white/[0.08] border-y border-white/[0.08]">
+                  {manualAssets.length === 0 ? (
+                    <div className="flex flex-wrap items-center justify-between gap-3 py-6 text-xs text-[#828894]">
+                      <span>Track fiat cash, physical gold &amp; silver, or RWA tokens alongside crypto.</span>
+                      <button
+                        onClick={() => setAddAssetOpen(true)}
+                        className="rounded-lg border border-white/10 bg-[#15181F] px-3 py-1.5 font-medium text-[#F2F2EF] hover:border-[#A3F7BF]/40 cursor-pointer"
+                      >
+                        + Add First Asset
+                      </button>
+                    </div>
+                  ) : (
+                    manualAssets.map((a) => {
+                      const valUSD = evaluateManualAssetUSD(a);
+                      const typeLabel =
+                        a.category === "crypto"
+                          ? "Crypto"
+                          : a.category === "cash"
+                            ? "Fiat Cash"
+                            : a.category === "metal"
+                              ? "Physical Metal"
+                              : "RWA";
+                      return (
+                        <div
+                          key={a.id}
+                          className="grid grid-cols-[1.6fr_1fr_1fr_auto] items-center gap-6 py-4 text-xs"
+                        >
+                          <div className="flex items-center gap-3.5 min-w-0">
+                            <ManualAssetAvatar asset={a} />
+                            <div className="min-w-0">
+                              <div className="truncate text-sm font-semibold text-[#F2F2EF]">{a.label}</div>
+                              <div className="flex items-center gap-1.5 font-mono text-[11px] text-[#828894]">
+                                <span>{typeLabel}</span>
+                                <span>·</span>
+                                <span>{a.symbol}</span>
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="font-mono text-sm text-[#D6D8DF]">
+                            {a.amount.toLocaleString("en-US", { maximumFractionDigits: 4 })}{" "}
+                            <span className="text-xs text-[#828894]">{a.unit || a.symbol}</span>
+                          </div>
+
+                          <div className="text-right font-mono text-sm font-medium text-[#F2F2EF]">
+                            {formatMoney(valUSD, currency)}
+                          </div>
+
+                          <button
+                            onClick={() => handleRemoveManualAsset(a.id)}
+                            title="Remove asset"
+                            className="rounded-lg p-1.5 text-[#7C828D] hover:bg-white/[0.06] hover:text-[#FF5A52] cursor-pointer"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </section>
+              )}
+
+              {(portfolioTab === "defi" || (portfolioTab === "all" && (walletData.defi_positions || []).length > 0)) && (
               <section className="space-y-4">
                 <div className="flex items-center justify-between">
                   <h2 className="font-display text-base font-semibold">DeFi Positions</h2>
@@ -821,7 +1198,7 @@ export function App() {
 
                 <div className="divide-y divide-white/[0.08] border-y border-white/[0.08]">
                   {(walletData.defi_positions || []).length === 0 && (
-                    <div className="py-6 text-center text-xs text-[#828894]">
+                    <div className="py-8 text-center text-xs text-[#828894]">
                       No active lending or staking positions found on this address.
                     </div>
                   )}
@@ -831,9 +1208,9 @@ export function App() {
                     return (
                       <div
                         key={idx}
-                        className="grid grid-cols-2 items-center gap-4 py-4 sm:grid-cols-[1.5fr_1fr_1fr_1.2fr_100px]"
+                        className="grid grid-cols-2 items-center gap-6 py-5 sm:grid-cols-[1.5fr_1fr_1fr_1.2fr_100px]"
                       >
-                        <div className="flex items-center gap-3">
+                        <div className="flex items-center gap-3.5">
                           <ProtocolIcon name={d.protocol} />
                           <div>
                             <div className="text-sm font-semibold">{d.protocol}</div>
@@ -848,7 +1225,7 @@ export function App() {
 
                         <div className="font-mono text-xs">
                           <div className="text-[#7C828D]">Supplied</div>
-                          <div className="mt-0.5 text-sm font-medium text-[#F2F2EF]">
+                          <div className="mt-1 text-sm font-medium text-[#F2F2EF]">
                             {formatMoney(d.supplied_usd, currency)}
                           </div>
                           <div className="text-[#A3F7BF]">+{d.supply_apy.toFixed(2)}%</div>
@@ -856,7 +1233,7 @@ export function App() {
 
                         <div className="font-mono text-xs">
                           <div className="text-[#7C828D]">Borrowed</div>
-                          <div className="mt-0.5 text-sm font-medium text-[#FF5A52]">
+                          <div className="mt-1 text-sm font-medium text-[#FF5A52]">
                             {formatMoney(d.borrowed_usd, currency)}
                           </div>
                           <div className="text-[#828894]">
@@ -897,17 +1274,28 @@ export function App() {
                   })}
                 </div>
               </section>
+              )}
 
-              {walletData.perp_positions?.length > 0 && (
+              {(portfolioTab === "perps" || (portfolioTab === "all" && (walletData.perp_positions?.length || 0) > 0)) && (
                 <section className="space-y-4">
-                  <h2 className="font-display text-base font-semibold">Perp DEX Futures</h2>
+                  <div className="flex items-center justify-between">
+                    <h2 className="font-display text-base font-semibold">Perp DEX Futures</h2>
+                    <span className="font-mono text-xs text-[#7C828D]">
+                      {walletData.perp_positions?.length || 0} open positions
+                    </span>
+                  </div>
                   <div className="divide-y divide-white/[0.08] border-y border-white/[0.08]">
-                    {walletData.perp_positions.map((p, idx) => (
+                    {(walletData.perp_positions || []).length === 0 && (
+                      <div className="py-8 text-center text-xs text-[#828894]">
+                        No active perpetual futures positions found.
+                      </div>
+                    )}
+                    {(walletData.perp_positions || []).map((p, idx) => (
                       <div
                         key={idx}
-                        className="grid grid-cols-2 items-center gap-4 py-4 sm:grid-cols-[1.4fr_1fr_1fr_1fr_120px]"
+                        className="grid grid-cols-2 items-center gap-6 py-5 sm:grid-cols-[1.45fr_1fr_1fr_1fr_120px]"
                       >
-                        <div className="flex items-center gap-3">
+                        <div className="flex items-center gap-3.5">
                           <ProtocolIcon name={p.protocol} />
                           <div>
                             <div className="flex items-center gap-2 text-sm font-semibold">
@@ -922,7 +1310,7 @@ export function App() {
                                 {p.side} {p.leverage}x
                               </span>
                             </div>
-                            <div className="font-mono text-[11px] text-[#828894]">
+                            <div className="mt-0.5 font-mono text-[11px] text-[#828894]">
                               {p.protocol} · {p.chain}
                             </div>
                           </div>
@@ -930,28 +1318,30 @@ export function App() {
 
                         <div className="font-mono text-xs">
                           <div className="text-[#7C828D]">Size / Margin</div>
-                          <div className="mt-0.5 text-sm font-medium text-[#F2F2EF]">
+                          <div className="mt-1 text-sm font-medium text-[#F2F2EF]">
                             {formatMoney(p.size_usd, currency)}
                           </div>
-                          <div className="text-[#828894]">
+                          <div className="mt-0.5 text-[#828894]">
                             Margin {formatMoney(p.margin_usd, currency)}
                           </div>
                         </div>
 
                         <div className="font-mono text-xs">
                           <div className="text-[#7C828D]">Entry / Mark</div>
-                          <div className="mt-0.5 text-[#F2F2EF]">
+                          <div className="mt-1 text-sm text-[#F2F2EF]">
                             {formatMoney(p.entry_price, currency)}
                           </div>
-                          <div className="text-[#828894]">{formatMoney(p.mark_price, currency)}</div>
+                          <div className="mt-0.5 text-[#828894]">{formatMoney(p.mark_price, currency)}</div>
                         </div>
 
                         <div className="font-mono text-xs">
                           <div className="text-[#7C828D]">Liquidation</div>
-                          <div className="mt-0.5 text-[#FF5A52]">
-                            {formatMoney(p.liquidation_price, currency)}
+                          <div className="mt-1 text-sm text-[#FF5A52]">
+                            {p.liquidation_price > 0 ? formatMoney(p.liquidation_price, currency) : "N/A"}
                           </div>
-                          <div className="text-[#828894]">-{p.liq_distance_pct}% away</div>
+                          <div className="mt-0.5 text-[#828894]">
+                            {p.liquidation_price > 0 ? `${p.liq_distance_pct.toFixed(1)}% away` : "Cross margin"}
+                          </div>
                         </div>
 
                         <div className="text-right font-mono text-sm">
@@ -973,16 +1363,16 @@ export function App() {
                 </section>
               )}
 
-              {walletData.prediction_positions?.length > 0 && (
+              {portfolioTab === "all" && walletData.prediction_positions?.length > 0 && (
                 <section className="space-y-4">
                   <h2 className="font-display text-base font-semibold">Prediction Markets</h2>
                   <div className="divide-y divide-white/[0.08] border-y border-white/[0.08]">
                     {walletData.prediction_positions.map((pr, idx) => (
                       <div
                         key={idx}
-                        className="flex flex-wrap items-center justify-between gap-4 py-3.5"
+                        className="flex flex-wrap items-center justify-between gap-4 py-4"
                       >
-                        <div className="flex items-center gap-3">
+                        <div className="flex items-center gap-3.5">
                           <ProtocolIcon name={pr.platform} />
                           <div>
                             <div className="flex items-center gap-2 text-sm font-semibold">
@@ -1016,15 +1406,21 @@ export function App() {
                 </section>
               )}
 
+              {(portfolioTab === "tokens" || (portfolioTab === "all" && (walletData.tokens || []).length > 0)) && (
               <section className="space-y-4">
                 <h2 className="font-display text-base font-semibold">Wallet Tokens</h2>
                 <div className="divide-y divide-white/[0.08] border-y border-white/[0.08]">
+                  {(walletData.tokens || []).length === 0 && (
+                    <div className="py-8 text-center text-xs text-[#828894]">
+                      No spot tokens detected on this address.
+                    </div>
+                  )}
                   {(walletData.tokens || []).map((t, i) => (
                     <div
                       key={`${t.chain}-${t.symbol}-${i}`}
-                      className="flex items-center justify-between py-3.5"
+                      className="flex items-center justify-between py-4"
                     >
-                      <div className="flex items-center gap-3">
+                      <div className="flex items-center gap-3.5">
                         <CoinIcon id={t.coin_id} symbol={t.symbol} />
                         <div>
                           <div className="flex items-center gap-2 text-sm font-semibold">
@@ -1034,7 +1430,7 @@ export function App() {
                               {t.chain}
                             </span>
                           </div>
-                          <div className="font-mono text-xs text-[#7C828D]">
+                          <div className="mt-0.5 font-mono text-xs text-[#7C828D]">
                             {t.balance} {t.symbol} · {formatMoney(t.price_usd, currency)}
                           </div>
                         </div>
@@ -1049,7 +1445,8 @@ export function App() {
                   ))}
                 </div>
               </section>
-            </>
+              )}
+              </div>
             </Skeleton>
           )}
 
@@ -1180,7 +1577,7 @@ export function App() {
                     <div className="flex flex-wrap items-end justify-between gap-4">
                       <div>
                         <h3 className="font-display text-lg font-semibold">
-                          Collateral Price Drop Stress Test
+                          Collateral Price Drop Simulator
                         </h3>
                         <p className="mt-1 text-xs text-[#828894]">
                           Simulate a sudden drop to see which borrow position gets liquidated first
@@ -1309,39 +1706,7 @@ export function App() {
           {section === "activity" && (
             <Skeleton loading={scanning || !walletData} id="wallet-activity" label="Loading on-chain activity">
               {walletData ? (
-            <div className="space-y-5">
-              <div>
-                <h2 className="font-display text-xl font-semibold">On-Chain Activity</h2>
-                <p className="text-xs text-[#828894]">
-                  Recent swaps, borrows, supplies, perps, and prediction bets
-                </p>
-              </div>
-              <div className="divide-y divide-white/[0.08] border-y border-white/[0.08]">
-                {(walletData.activity || []).map((tx, i) => (
-                  <div key={i} className="flex items-center justify-between py-4">
-                    <div className="flex items-center gap-3">
-                      <ChainIcon chain={tx.chain} />
-                      <div>
-                        <div className="text-sm font-semibold">
-                          {tx.action} · <span className="text-[#D6D8DF]">{tx.summary}</span>
-                        </div>
-                        <div className="font-mono text-xs text-[#7C828D]">
-                          {tx.chain} · {tx.hash.slice(0, 12)}... · {tx.timestamp}
-                        </div>
-                      </div>
-                    </div>
-                    <div className="text-right font-mono text-xs">
-                      {tx.value_usd > 0 && (
-                        <div className="text-sm font-medium text-[#F2F2EF]">
-                          {formatMoney(tx.value_usd, currency)}
-                        </div>
-                      )}
-                      <span className="text-[#A3F7BF]">{tx.status || "ok"}</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
+                <ActivityFeed items={walletData.activity || []} currency={currency} />
               ) : (
                 <div className="space-y-4">
                   <div className="h-10 w-48 rounded-xl bg-[#15181F]" />
@@ -1360,6 +1725,19 @@ export function App() {
             />
           )}
 
+          {section === "tax" && (
+            <Skeleton loading={scanning || !walletData} id="wallet-tax" label="Calculating tax report">
+              {walletData ? (
+                <TaxCenter wallet={walletData} manualAssets={manualAssets} currency={currency} />
+              ) : (
+                <div className="space-y-4">
+                  <div className="h-10 w-48 rounded-xl bg-[#15181F]" />
+                  <div className="h-40 w-full rounded-2xl bg-[#15181F]" />
+                </div>
+              )}
+            </Skeleton>
+          )}
+
         </main>
       </div>
 
@@ -1375,11 +1753,40 @@ export function App() {
         open={shareOpen}
         onClose={() => setShareOpen(false)}
         totalUSD={netWorth}
-        pnlUSD={totalPnLUSD}
-        pnlPct={totalPnLPct}
-        holdings={holdings}
+        pnlUSD={livePnLUSD}
+        pnlPct={livePnLPct}
+        holdings={shareHoldings}
         currency={currency}
+        username={user.username}
+        activeChains={activeChainNames}
+        breakdown={{
+          walletUSD: walletData?.wallet_usd || 0,
+          perpsUSD: walletData?.perp_equity_usd || 0,
+          defiUSD: walletData?.defi_net_usd || 0,
+          offchainUSD
+        }}
       />
+
+      <CurrencyModal
+        open={currencyModalOpen}
+        selected={currency}
+        onSelect={(code) => {
+          setCurrency(code);
+          localStorage.setItem("prism_currency", code);
+        }}
+        onClose={() => setCurrencyModalOpen(false)}
+      />
+
+      <AddAssetModal
+        open={addAssetOpen}
+        displayCurrency={currency}
+        onAdd={handleAddManualAsset}
+        onClose={() => setAddAssetOpen(false)}
+      />
+
+      <CMCProofModal open={proofOpen} onClose={() => setProofOpen(false)} />
+
+      <SyncOverlay open={scanning} label={syncLabel} />
     </div>
   );
 }

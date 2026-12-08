@@ -1,0 +1,267 @@
+1
+00:00:00,000 --> 00:00:02,880
+Most crypto investors juggle spot wallets in one tab,
+
+2
+00:00:03,340 --> 00:00:06,460
+perpetuals in another, and gold or cash in spreadsheets.
+
+3
+00:00:07,240 --> 00:00:09,900
+Meet Prism, an all-in-one asset dashboard,
+
+4
+00:00:10,340 --> 00:00:12,200
+AI portfolio intelligence engine,
+
+5
+00:00:12,600 --> 00:00:15,860
+and Opportunity Finder powered by the CoinMarketCap API,
+
+6
+00:00:16,360 --> 00:00:17,880
+built by Aethereal Collective.
+
+7
+00:00:18,720 --> 00:00:19,840
+Getting started is straightforward.
+
+8
+00:00:20,560 --> 00:00:22,760
+You can create a free account with your own handle,
+
+9
+00:00:23,080 --> 00:00:25,340
+or sign in directly with your email and password.
+
+10
+00:00:26,080 --> 00:00:27,840
+Let's sign in to our Prism account now
+
+11
+00:00:27,840 --> 00:00:29,160
+to load the live workspace.
+
+12
+00:00:30,080 --> 00:00:33,840
+Inside the workspace, you can save unlimited labeled EVM
+
+13
+00:00:33,840 --> 00:00:34,740
+and Solana addresses.
+
+14
+00:00:35,480 --> 00:00:37,720
+Let's add an active trader wallet right now.
+
+15
+00:00:38,200 --> 00:00:40,260
+While Prism scans seven chains in parallel,
+
+16
+00:00:40,920 --> 00:00:44,480
+Ethereum, Arbitrum, Base, Optimism, Polygon,
+
+17
+00:00:44,900 --> 00:00:47,900
+BNB chain, and Solana, alongside Hyperliquid
+
+18
+00:00:47,900 --> 00:00:49,940
+perpetuals and Polymarket positions,
+
+19
+00:00:50,440 --> 00:00:53,460
+the Sync Overlay keeps you informed with practical risk tips.
+
+20
+00:00:53,980 --> 00:00:56,760
+You can toggle All Wallets to bundle every address
+
+21
+00:00:56,760 --> 00:00:58,580
+into one unified net worth,
+
+22
+00:00:59,080 --> 00:01:02,180
+or inspect a single wallet and filter across perps,
+
+23
+00:01:02,360 --> 00:01:06,520
+wallet, DeFi, cash, and RWA, or All Assets.
+
+24
+00:01:07,280 --> 00:01:09,640
+Real wealth extends beyond on-chain wallets.
+
+25
+00:01:10,180 --> 00:01:13,000
+Clicking Add Asset opens four unified tabs.
+
+26
+00:01:13,640 --> 00:01:17,260
+Search over 5,000 live cryptocurrencies from CoinMarketCap,
+
+27
+00:01:17,780 --> 00:01:21,440
+browse 84 true asset-backed tokenized RWAs like
+
+28
+00:01:21,440 --> 00:01:25,120
+Tether Gold, PAX Gold, tokenized stocks and ETFs,
+
+29
+00:01:25,120 --> 00:01:27,640
+log fiat cash in any global currency
+
+30
+00:01:27,640 --> 00:01:29,980
+with automatic thousand separator formatting,
+
+31
+00:01:30,580 --> 00:01:32,800
+or add physical gold and silver bullion
+
+32
+00:01:32,800 --> 00:01:34,500
+priced against live spot markets.
+
+33
+00:01:35,080 --> 00:01:38,320
+Duplicate assets automatically merge into one clean row.
+
+34
+00:01:38,840 --> 00:01:40,420
+And with the searchable currency modal,
+
+35
+00:01:40,580 --> 00:01:42,420
+you can convert your entire portfolio
+
+36
+00:01:42,420 --> 00:01:45,360
+across more than 160 global currencies
+
+37
+00:01:45,360 --> 00:01:46,880
+with live FX rates.
+
+38
+00:01:47,900 --> 00:01:49,480
+Next, open AI Advisor.
+
+39
+00:01:50,080 --> 00:01:52,300
+Strictly scoped to the assets you actually hold,
+
+40
+00:01:52,300 --> 00:01:55,220
+Prism combines CoinMarketCap global metrics,
+
+41
+00:01:55,680 --> 00:01:57,460
+fear and greed, and supply data
+
+42
+00:01:57,460 --> 00:02:00,100
+to flag leverage conflicts against the market regime,
+
+43
+00:02:00,620 --> 00:02:02,760
+audit token dilution and liquidity depth,
+
+44
+00:02:03,120 --> 00:02:05,700
+compare tokenized gold against physical spot gold,
+
+45
+00:02:06,160 --> 00:02:09,260
+and benchmark funding rates across 10 live CEX
+
+46
+00:02:09,260 --> 00:02:10,600
+and DEX perpetual venues.
+
+47
+00:02:11,360 --> 00:02:14,680
+Under DeFi Risk, Prism audits unlimited token approvals,
+
+48
+00:02:15,280 --> 00:02:18,240
+wallet security posture, and active lending health factors
+
+49
+00:02:18,240 --> 00:02:20,580
+with an interactive collateral drop simulator.
+
+50
+00:02:21,140 --> 00:02:24,000
+In Activity, Prism aggregates multi-chain history
+
+51
+00:02:24,000 --> 00:02:27,660
+across EVM chains, Solana, and Hyperliquid L1
+
+52
+00:02:27,660 --> 00:02:31,300
+with instant chain filters, search, and block explorer links.
+
+53
+00:02:31,760 --> 00:02:33,860
+In Tax Center, choose your global jurisdiction,
+
+54
+00:02:34,720 --> 00:02:37,660
+switch between FIFO, LIFO, and average cost,
+
+55
+00:02:38,200 --> 00:02:40,480
+identify tax loss harvesting opportunities,
+
+56
+00:02:41,000 --> 00:02:44,020
+and export accountant-ready CSV or JSON reports.
+
+57
+00:02:44,760 --> 00:02:48,400
+Clicking API Proof opens verifiable CoinMarketCap
+
+58
+00:02:48,400 --> 00:02:52,200
+API call receipts showing HTTP status, latency,
+
+59
+00:02:52,860 --> 00:02:55,000
+and SHA-256 payload hashes.
+
+60
+00:02:55,800 --> 00:02:59,200
+Finally, click Share to open the Portfolio Flex Card.
+
+61
+00:02:59,680 --> 00:03:02,600
+Switch between Obsidian, Carbon, and Receipt themes,
+
+62
+00:03:02,980 --> 00:03:04,480
+toggle Hide Dollar for privacy,
+
+63
+00:03:05,020 --> 00:03:08,340
+and export a crisp 1200 by 675 PNG
+
+64
+00:03:08,340 --> 00:03:11,020
+with real coin logos and active chains.
+
+65
+00:03:11,780 --> 00:03:14,480
+When you are done, sign out cleanly in one click.
+
+66
+00:03:15,040 --> 00:03:18,100
+That is Prism, built with the CoinMarketCap API
+
+67
+00:03:18,100 --> 00:03:19,620
+by Aethereal Collective.

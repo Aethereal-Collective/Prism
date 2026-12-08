@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log"
 	"math"
 	"net/http"
@@ -257,6 +258,61 @@ func main() {
 		})
 	}))
 
+	mux.HandleFunc("GET /api/rwa/tokens", withCORS(func(w http.ResponseWriter, r *http.Request) {
+		tokens := FetchCMCRWATokens(state.cache)
+		q := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
+		if q != "" {
+			filtered := make([]CMCRWAToken, 0, len(tokens))
+			for _, t := range tokens {
+				if strings.Contains(strings.ToLower(t.Symbol), q) || strings.Contains(strings.ToLower(t.Name), q) {
+					filtered = append(filtered, t)
+				}
+			}
+			tokens = filtered
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"tokens": tokens,
+			"count":  len(tokens),
+			"source": "CoinMarketCap",
+		})
+	}))
+
+	mux.HandleFunc("GET /api/crypto/tokens", withCORS(func(w http.ResponseWriter, r *http.Request) {
+		q := strings.TrimSpace(r.URL.Query().Get("q"))
+		tokens := FetchCMCCryptoTokens(state.cache, q, 15)
+		writeJSON(w, http.StatusOK, map[string]any{
+			"tokens": tokens,
+			"count":  len(tokens),
+			"source": "CoinMarketCap",
+		})
+	}))
+
+	mux.HandleFunc("GET /api/proxy/icon", withCORS(func(w http.ResponseWriter, r *http.Request) {
+		rawURL := strings.TrimSpace(r.URL.Query().Get("url"))
+		allowed := strings.HasPrefix(rawURL, "https://s2.coinmarketcap.com/") ||
+			strings.HasPrefix(rawURL, "https://icons.llamao.fi/") ||
+			strings.HasPrefix(rawURL, "https://flagcdn.com/")
+		if !allowed {
+			http.Error(w, "forbidden host", http.StatusForbidden)
+			return
+		}
+		req, _ := http.NewRequest("GET", rawURL, nil)
+		req.Header.Set("User-Agent", "Mozilla/5.0")
+		resp, err := httpClient.Do(req)
+		if err != nil || resp.StatusCode >= 400 {
+			http.Error(w, "upstream error", http.StatusBadGateway)
+			return
+		}
+		defer resp.Body.Close()
+		ct := resp.Header.Get("Content-Type")
+		if ct == "" {
+			ct = "image/png"
+		}
+		w.Header().Set("Content-Type", ct)
+		w.Header().Set("Cache-Control", "public, max-age=86400")
+		_, _ = io.Copy(w, resp.Body)
+	}))
+
 	mux.HandleFunc("POST /api/auth/register", withCORS(func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			Username string `json:"username"`
@@ -417,8 +473,9 @@ func main() {
 
 	mux.HandleFunc("POST /api/ai/analyze", withCORS(func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
-			Wallet *WalletScanResult `json:"wallet"`
-			Address string           `json:"address"`
+			Wallet       *WalletScanResult  `json:"wallet"`
+			Address      string             `json:"address"`
+			ManualAssets []ManualAssetInput `json:"manual_assets"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid body"})
@@ -430,7 +487,7 @@ func main() {
 		} else {
 			wallet = ScanWalletPortfolio(state.cache, req.Address)
 		}
-		report := BuildAIAdvice(state.cache, wallet)
+		report := BuildAIAdvice(state.cache, wallet, req.ManualAssets...)
 		writeJSON(w, http.StatusOK, report)
 	}))
 
@@ -696,6 +753,8 @@ func main() {
 
 	mux.HandleFunc("GET /api/proof", withCORS(func(w http.ResponseWriter, r *http.Request) {
 		coins, live, ms, raw := FetchCMCListings(state.cache)
+		global := FetchGlobalMetrics(state.cache)
+		fng := FetchCMCFearAndGreed(state.cache)
 		var preview json.RawMessage = raw
 		if len(coins) > 0 && len(raw) > 2000 {
 			preview = raw[:2000]
@@ -703,11 +762,16 @@ func main() {
 		writeJSON(w, http.StatusOK, map[string]any{
 			"cmc_live": live,
 			"endpoints_used": []string{
-				"GET https://pro-api.coinmarketcap.com/v1/cryptocurrency/listings/latest",
+				"GET https://pro-api.coinmarketcap.com/v1/cryptocurrency/listings/latest?limit=200",
 				"GET https://pro-api.coinmarketcap.com/v2/cryptocurrency/quotes/latest",
 				"GET https://pro-api.coinmarketcap.com/v1/global-metrics/quotes/latest",
+				"GET https://pro-api.coinmarketcap.com/v3/fear-and-greed/latest",
 			},
 			"latency_ms":           ms,
+			"coins_tracked":        len(coins),
+			"global_metrics":       global,
+			"fear_and_greed":       fng,
+			"receipts":             GetCMCReceipts(),
 			"cmc_response_preview": string(preview),
 		})
 	}))

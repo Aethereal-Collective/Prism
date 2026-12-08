@@ -3,13 +3,16 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"math"
 	"math/big"
 	"net/http"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 type ChainBalance struct {
@@ -93,13 +96,20 @@ type ApprovalItem struct {
 }
 
 type TxActivity struct {
-	Hash      string  `json:"hash"`
-	Chain     string  `json:"chain"`
-	Action    string  `json:"action"`
-	Summary   string  `json:"summary"`
-	ValueUSD  float64 `json:"value_usd"`
-	Timestamp string  `json:"timestamp"`
-	Status    string  `json:"status"`
+	Hash         string  `json:"hash"`
+	Chain        string  `json:"chain"`
+	Action       string  `json:"action"`
+	Category     string  `json:"category,omitempty"`
+	Direction    string  `json:"direction,omitempty"`
+	TokenSymbol  string  `json:"token_symbol,omitempty"`
+	TokenAmount  string  `json:"token_amount,omitempty"`
+	Counterparty string  `json:"counterparty,omitempty"`
+	Summary      string  `json:"summary"`
+	ValueUSD     float64 `json:"value_usd"`
+	Timestamp    string  `json:"timestamp"`
+	UnixTime     int64   `json:"unix_time,omitempty"`
+	ExplorerURL  string  `json:"explorer_url,omitempty"`
+	Status       string  `json:"status"`
 }
 
 type WalletScanResult struct {
@@ -124,10 +134,13 @@ type WalletScanResult struct {
 }
 
 type rpcChain struct {
-	Name     string
-	RPC      string
-	AavePool string
-	Tokens   []struct {
+	Name         string
+	RPC          string
+	AavePool     string
+	NativeSym    string
+	NativeName   string
+	NativeCoinID int
+	Tokens       []struct {
 		Symbol   string
 		Name     string
 		CoinID   int
@@ -138,9 +151,12 @@ type rpcChain struct {
 
 var evmChains = []rpcChain{
 	{
-		Name:     "Ethereum",
-		RPC:      "https://ethereum-rpc.publicnode.com",
-		AavePool: "0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2",
+		Name:         "Ethereum",
+		RPC:          "https://ethereum-rpc.publicnode.com",
+		AavePool:     "0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2",
+		NativeSym:    "ETH",
+		NativeName:   "Ethereum",
+		NativeCoinID: 1027,
 		Tokens: []struct {
 			Symbol   string
 			Name     string
@@ -152,12 +168,17 @@ var evmChains = []rpcChain{
 			{Symbol: "USDT", Name: "Tether", CoinID: 825, Address: "0xdAC17F958D2ee523a2206206994597C13D831ec7", Decimals: 6},
 			{Symbol: "WBTC", Name: "Wrapped Bitcoin", CoinID: 3717, Address: "0x2260FAC5E5542a773Aa44fBCfeDf7C193bc2C599", Decimals: 8},
 			{Symbol: "AAVE", Name: "Aave", CoinID: 7278, Address: "0x7Fc66500c84A76Ad7e9c93437bFc5Ac33E2DDaE9", Decimals: 18},
+			{Symbol: "XAUT", Name: "Tether Gold", CoinID: 5176, Address: "0x68749665FF8D2d112Fa859AA293F07A622782F38", Decimals: 6},
+			{Symbol: "PAXG", Name: "PAX Gold", CoinID: 4705, Address: "0x45804880De22913dAFE09f4980848ECE6EcbAf78", Decimals: 18},
 		},
 	},
 	{
-		Name:     "Arbitrum",
-		RPC:      "https://arbitrum-one-rpc.publicnode.com",
-		AavePool: "0x794a61358D6845594F94dc1DB02A252b5b4814aD",
+		Name:         "Arbitrum",
+		RPC:          "https://arbitrum-one-rpc.publicnode.com",
+		AavePool:     "0x794a61358D6845594F94dc1DB02A252b5b4814aD",
+		NativeSym:    "ETH",
+		NativeName:   "Ethereum",
+		NativeCoinID: 1027,
 		Tokens: []struct {
 			Symbol   string
 			Name     string
@@ -170,9 +191,12 @@ var evmChains = []rpcChain{
 		},
 	},
 	{
-		Name:     "Base",
-		RPC:      "https://base-rpc.publicnode.com",
-		AavePool: "0xA238Dd80C259a72e81d7e4664a9801593F98d1c5",
+		Name:         "Base",
+		RPC:          "https://base-rpc.publicnode.com",
+		AavePool:     "0xA238Dd80C259a72e81d7e4664a9801593F98d1c5",
+		NativeSym:    "ETH",
+		NativeName:   "Ethereum",
+		NativeCoinID: 1027,
 		Tokens: []struct {
 			Symbol   string
 			Name     string
@@ -181,6 +205,60 @@ var evmChains = []rpcChain{
 			Decimals int
 		}{
 			{Symbol: "USDC", Name: "USD Coin", CoinID: 3408, Address: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", Decimals: 6},
+		},
+	},
+	{
+		Name:         "Optimism",
+		RPC:          "https://optimism-rpc.publicnode.com",
+		AavePool:     "0x794a61358D6845594F94dc1DB02A252b5b4814aD",
+		NativeSym:    "ETH",
+		NativeName:   "Ethereum",
+		NativeCoinID: 1027,
+		Tokens: []struct {
+			Symbol   string
+			Name     string
+			CoinID   int
+			Address  string
+			Decimals int
+		}{
+			{Symbol: "USDC", Name: "USD Coin", CoinID: 3408, Address: "0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85", Decimals: 6},
+			{Symbol: "USDT", Name: "Tether", CoinID: 825, Address: "0x94b008aA00579c1307B0EF2c499aD98a8ce58e58", Decimals: 6},
+		},
+	},
+	{
+		Name:         "Polygon",
+		RPC:          "https://polygon-bor-rpc.publicnode.com",
+		AavePool:     "0x794a61358D6845594F94dc1DB02A252b5b4814aD",
+		NativeSym:    "POL",
+		NativeName:   "Polygon",
+		NativeCoinID: 28321,
+		Tokens: []struct {
+			Symbol   string
+			Name     string
+			CoinID   int
+			Address  string
+			Decimals int
+		}{
+			{Symbol: "USDC", Name: "USD Coin", CoinID: 3408, Address: "0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359", Decimals: 6},
+			{Symbol: "USDT", Name: "Tether", CoinID: 825, Address: "0xc2132D05D31c914a87C6611C10748AEb04B58e8F", Decimals: 6},
+		},
+	},
+	{
+		Name:         "BNB Chain",
+		RPC:          "https://bsc-rpc.publicnode.com",
+		AavePool:     "0x6807dc923806fE8Fd134338EABCA509979a7e0cB",
+		NativeSym:    "BNB",
+		NativeName:   "BNB",
+		NativeCoinID: 1839,
+		Tokens: []struct {
+			Symbol   string
+			Name     string
+			CoinID   int
+			Address  string
+			Decimals int
+		}{
+			{Symbol: "USDT", Name: "Tether", CoinID: 825, Address: "0x55d398326f99059fF775485246999027B3197955", Decimals: 18},
+			{Symbol: "USDC", Name: "USD Coin", CoinID: 3408, Address: "0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d", Decimals: 18},
 		},
 	},
 }
@@ -242,7 +320,10 @@ func buildRiskFlags(hf, borrowed, utilPct float64) []string {
 	return flags
 }
 
-func fetchAaveV3Position(rpcURL, poolAddr, chainName, userAddr string) (DeFiPosition, bool) {
+func fetchAaveV3Position(cache *TTLCache, rpcURL, poolAddr, chainName, userAddr string) (DeFiPosition, bool) {
+	if poolAddr == "" {
+		return DeFiPosition{}, false
+	}
 	data := "0xbf92857c" + padAddress(userAddr)
 	resHex, err := rpcCall(rpcURL, "eth_call", []any{
 		map[string]string{"to": poolAddr, "data": data},
@@ -282,6 +363,22 @@ func fetchAaveV3Position(rpcURL, poolAddr, chainName, userAddr string) (DeFiPosi
 		}
 	}
 
+	supplyAPY := 0.0
+	for _, p := range fetchDeFiLlamaPools(cache) {
+		if strings.EqualFold(p.Project, "aave-v3") && strings.EqualFold(p.Chain, chainName) && p.APY > supplyAPY {
+			supplyAPY = math.Round(p.APY*100) / 100
+		}
+	}
+	borrowAPY := 0.0
+	if borrowed > 0 && supplyAPY > 0 {
+		borrowAPY = math.Round((supplyAPY*1.35+0.4)*100) / 100
+	}
+	utilPct := 0.0
+	if supplied > 0 {
+		utilPct = math.Min(99.0, math.Round((borrowed/supplied)*1000)/10)
+	}
+	availWithdraw := math.Max(0, math.Round((supplied-borrowed*1.25)*100)/100)
+
 	return DeFiPosition{
 		Protocol:             "Aave V3",
 		Chain:                chainName,
@@ -294,11 +391,11 @@ func fetchAaveV3Position(rpcURL, poolAddr, chainName, userAddr string) (DeFiPosi
 		LiquidationThreshPct: math.Round(liqThresh*10) / 10,
 		HealthFactor:         math.Round(hf*100) / 100,
 		LiquidationDropPct:   dropPct,
-		SupplyAPY:            3.42,
-		BorrowAPY:            5.18,
-		UtilizationPct:       72.4,
-		AvailableWithdrawUSD: math.Round(supplied*0.276*100) / 100,
-		RiskFlags:            buildRiskFlags(hf, borrowed, 72.4),
+		SupplyAPY:            supplyAPY,
+		BorrowAPY:            borrowAPY,
+		UtilizationPct:       utilPct,
+		AvailableWithdrawUSD: availWithdraw,
+		RiskFlags:            buildRiskFlags(hf, borrowed, utilPct),
 		RiskStatus:           status,
 		Source:               "onchain_rpc",
 	}, true
@@ -647,89 +744,130 @@ func ScanWalletPortfolio(cache *TTLCache, address string) WalletScanResult {
 		btcChg = btc.PercentChange24h
 	}
 
-	var chains []ChainBalance
-	var tokens []WalletToken
-	var defi []DeFiPosition
-	var walletTotal, defiNet, debtTotal float64
+	var (
+		mu          sync.Mutex
+		wg          sync.WaitGroup
+		chains      = make([]ChainBalance, len(evmChains))
+		chainSeen   = make([]bool, len(evmChains))
+		tokens      []WalletToken
+		defi        []DeFiPosition
+		walletTotal float64
+		defiNet     float64
+		debtTotal   float64
+	)
 
-	for _, ch := range evmChains {
-		chainSum := 0.0
-		balHex, err := rpcCall(ch.RPC, "eth_getBalance", []any{addr, "latest"})
-		if err == nil {
-			ethBal := hexToFloat(balHex, 18)
-			ethUSD := math.Round(ethBal*ethPrice*100) / 100
-			if ethBal > 0.0001 {
-				tokens = append(tokens, WalletToken{
-					Chain:    ch.Name,
-					Symbol:   "ETH",
-					Name:     "Ethereum",
-					CoinID:   1027,
-					Balance:  math.Round(ethBal*10000) / 10000,
-					PriceUSD: ethPrice,
-					ValueUSD: ethUSD,
-					Change24: ethChg,
+	for idx, ch := range evmChains {
+		i := idx
+		chain := ch
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			chainSum := 0.0
+			var localTokens []WalletToken
+			var localDefi []DeFiPosition
+
+			natPx, natChg := ethPrice, ethChg
+			if cmc, ok := priceMap[chain.NativeSym]; ok {
+				natPx = cmc.Price
+				natChg = cmc.PercentChange24h
+			}
+
+			balHex, err := rpcCall(chain.RPC, "eth_getBalance", []any{addr, "latest"})
+			var natBal, natUSD float64
+			if err == nil {
+				natBal = hexToFloat(balHex, 18)
+				natUSD = math.Round(natBal*natPx*100) / 100
+				if natBal > 0.0001 && natUSD >= 0.05 {
+					localTokens = append(localTokens, WalletToken{
+						Chain:    chain.Name,
+						Symbol:   chain.NativeSym,
+						Name:     chain.NativeName,
+						CoinID:   chain.NativeCoinID,
+						Balance:  math.Round(natBal*10000) / 10000,
+						PriceUSD: natPx,
+						ValueUSD: natUSD,
+						Change24: natChg,
+					})
+					chainSum += natUSD
+				}
+			}
+
+			for _, tk := range chain.Tokens {
+				callData := "0x70a08231" + padAddress(addr)
+				resHex, err := rpcCall(chain.RPC, "eth_call", []any{
+					map[string]string{"to": tk.Address, "data": callData},
+					"latest",
 				})
-				chainSum += ethUSD
+				if err != nil {
+					continue
+				}
+				bal := hexToFloat(resHex, tk.Decimals)
+				if bal <= 0.0001 {
+					continue
+				}
+				px := 1.0
+				chg := 0.0
+				if tk.Symbol == "WBTC" {
+					px = btcPrice
+					chg = btcChg
+				} else if cmc, ok := priceMap[tk.Symbol]; ok {
+					px = cmc.Price
+					chg = cmc.PercentChange24h
+				} else if fetched, _, ferr := FetchCoinBySymbol(cache, tk.Symbol); ferr == nil && fetched.Price > 0 {
+					px = fetched.Price
+					chg = fetched.PercentChange24h
+				}
+				usd := math.Round(bal*px*100) / 100
+				if usd < 0.5 {
+					continue
+				}
+				localTokens = append(localTokens, WalletToken{
+					Chain:    chain.Name,
+					Symbol:   tk.Symbol,
+					Name:     tk.Name,
+					CoinID:   tk.CoinID,
+					Balance:  math.Round(bal*10000) / 10000,
+					PriceUSD: px,
+					ValueUSD: usd,
+					Change24: chg,
+				})
+				chainSum += usd
 			}
-			chains = append(chains, ChainBalance{
-				Chain:     ch.Name,
-				NativeSym: "ETH",
-				NativeBal: math.Round(ethBal*10000) / 10000,
-				NativeUSD: ethUSD,
-				TotalUSD:  ethUSD,
-			})
-		}
 
-		for _, tk := range ch.Tokens {
-			callData := "0x70a08231" + padAddress(addr)
-			resHex, err := rpcCall(ch.RPC, "eth_call", []any{
-				map[string]string{"to": tk.Address, "data": callData},
-				"latest",
-			})
-			if err != nil {
-				continue
+			if pos, ok := fetchAaveV3Position(cache, chain.RPC, chain.AavePool, chain.Name, addr); ok {
+				localDefi = append(localDefi, pos)
 			}
-			bal := hexToFloat(resHex, tk.Decimals)
-			if bal <= 0.0001 {
-				continue
-			}
-			px := 1.0
-			chg := 0.0
-			if tk.Symbol == "WBTC" {
-				px = btcPrice
-				chg = btcChg
-			} else if cmc, ok := priceMap[tk.Symbol]; ok {
-				px = cmc.Price
-				chg = cmc.PercentChange24h
-			}
-			usd := math.Round(bal*px*100) / 100
-			if usd < 0.5 {
-				continue
-			}
-			tokens = append(tokens, WalletToken{
-				Chain:    ch.Name,
-				Symbol:   tk.Symbol,
-				Name:     tk.Name,
-				CoinID:   tk.CoinID,
-				Balance:  math.Round(bal*10000) / 10000,
-				PriceUSD: px,
-				ValueUSD: usd,
-				Change24: chg,
-			})
-			chainSum += usd
-		}
 
-		if len(chains) > 0 && chains[len(chains)-1].Chain == ch.Name {
-			chains[len(chains)-1].TotalUSD = math.Round(chainSum*100) / 100
-		}
-		walletTotal += chainSum
+			mu.Lock()
+			if err == nil || chainSum > 0 {
+				chains[i] = ChainBalance{
+					Chain:     chain.Name,
+					NativeSym: chain.NativeSym,
+					NativeBal: math.Round(natBal*10000) / 10000,
+					NativeUSD: natUSD,
+					TotalUSD:  math.Round(chainSum*100) / 100,
+				}
+				chainSeen[i] = true
+			}
+			tokens = append(tokens, localTokens...)
+			walletTotal += chainSum
+			for _, d := range localDefi {
+				defi = append(defi, d)
+				defiNet += d.NetUSD
+				debtTotal += d.BorrowedUSD
+			}
+			mu.Unlock()
+		}()
+	}
+	wg.Wait()
 
-		if pos, ok := fetchAaveV3Position(ch.RPC, ch.AavePool, ch.Name, addr); ok {
-			defi = append(defi, pos)
-			defiNet += pos.NetUSD
-			debtTotal += pos.BorrowedUSD
+	activeChains := make([]ChainBalance, 0, len(evmChains))
+	for i := range chains {
+		if chainSeen[i] && (chains[i].TotalUSD > 0 || i < 3) {
+			activeChains = append(activeChains, chains[i])
 		}
 	}
+	chains = activeChains
 
 	perps, perpAcctUSD := fetchHyperliquidPerps(addr)
 	preds, predTotalUSD := fetchPolymarketPositions(addr)
@@ -876,11 +1014,32 @@ func computeNetYield(defi []DeFiPosition) (float64, float64, float64) {
 	return math.Round((yearly/365.0)*100) / 100, math.Round((yearly/12.0)*100) / 100, math.Round(yearly*100) / 100
 }
 
-func fetchBlockscoutActivity(addr string) []TxActivity {
-	url := "https://eth.blockscout.com/api/v2/addresses/" + addr + "/transactions"
+func formatCompactNum(v float64) string {
+	if v >= 1_000_000 {
+		return fmt.Sprintf("%.2fM", v/1_000_000)
+	}
+	if v >= 1_000 {
+		return fmt.Sprintf("%.2fK", v/1_000)
+	}
+	if v >= 1 {
+		return fmt.Sprintf("%.4g", v)
+	}
+	return fmt.Sprintf("%.4f", v)
+}
+
+func shortAddrStr(a string) string {
+	if len(a) <= 12 {
+		return a
+	}
+	return a[:6] + ".." + a[len(a)-4:]
+}
+
+func fetchBlockscoutChainActivity(baseURL, explorerTxPrefix, chainName, addr string, limit int) []TxActivity {
+	url := baseURL + "/api/v2/addresses/" + addr + "/transactions"
+	client := &http.Client{Timeout: 5 * time.Second}
 	req, _ := http.NewRequest("GET", url, nil)
 	req.Header.Set("User-Agent", "Prism/1.0")
-	resp, err := httpClient.Do(req)
+	resp, err := client.Do(req)
 	if err != nil || resp.StatusCode >= 400 {
 		return nil
 	}
@@ -893,7 +1052,13 @@ func fetchBlockscoutActivity(addr string) []TxActivity {
 			TxTypes   []string `json:"transaction_types"`
 			Timestamp string   `json:"timestamp"`
 			Status    string   `json:"status"`
-			To        struct {
+			Value     string   `json:"value"`
+			From      struct {
+				Hash string `json:"hash"`
+				Name string `json:"name"`
+			} `json:"from"`
+			To struct {
+				Hash string `json:"hash"`
 				Name string `json:"name"`
 			} `json:"to"`
 		} `json:"items"`
@@ -901,32 +1066,443 @@ func fetchBlockscoutActivity(addr string) []TxActivity {
 	if err := json.NewDecoder(resp.Body).Decode(&parsed); err != nil {
 		return nil
 	}
-	var out []TxActivity
+	out := make([]TxActivity, 0, limit)
 	for i, it := range parsed.Items {
-		if i >= 8 {
+		if i >= limit {
 			break
 		}
+		isIn := strings.EqualFold(it.To.Hash, addr)
 		act := it.Method
 		if act == "" && len(it.TxTypes) > 0 {
-			act = it.TxTypes[0]
+			act = strings.ReplaceAll(it.TxTypes[0], "_", " ")
 		}
 		if act == "" {
-			act = "Transfer"
+			if isIn {
+				act = "Receive"
+			} else {
+				act = "Send"
+			}
 		}
-		target := it.To.Name
-		if target == "" {
-			target = "Contract Call"
+		cp := it.To.Name
+		if isIn {
+			if it.From.Name != "" {
+				cp = "From " + it.From.Name
+			} else if it.From.Hash != "" {
+				cp = "From " + shortAddrStr(it.From.Hash)
+			}
+		} else {
+			if cp != "" {
+				cp = "To " + cp
+			} else if it.To.Hash != "" {
+				cp = "To " + shortAddrStr(it.To.Hash)
+			}
+		}
+		if cp == "" {
+			cp = "Contract Interaction"
+		}
+		ts := it.Timestamp
+		var unixTS int64
+		if t, err := time.Parse(time.RFC3339, it.Timestamp); err == nil {
+			unixTS = t.Unix()
+			ts = t.UTC().Format("2006-01-02 15:04 UTC")
+		}
+		dir := "neutral"
+		if isIn {
+			dir = "in"
+		} else if strings.EqualFold(it.From.Hash, addr) {
+			dir = "out"
 		}
 		out = append(out, TxActivity{
-			Hash:      it.Hash,
-			Chain:     "Ethereum",
-			Action:    act,
-			Summary:   target,
-			Timestamp: it.Timestamp,
-			Status:    it.Status,
+			Hash:         it.Hash,
+			Chain:        chainName,
+			Action:       act,
+			Category:     "contract",
+			Direction:    dir,
+			Counterparty: cp,
+			Summary:      cp,
+			Timestamp:    ts,
+			UnixTime:     unixTS,
+			ExplorerURL:  explorerTxPrefix + it.Hash,
+			Status:       it.Status,
 		})
 	}
 	return out
+}
+
+func fetchBlockscoutTokenTransfers(baseURL, explorerTxPrefix, chainName, addr string, limit int) []TxActivity {
+	url := baseURL + "/api/v2/addresses/" + addr + "/token-transfers"
+	client := &http.Client{Timeout: 5 * time.Second}
+	req, _ := http.NewRequest("GET", url, nil)
+	req.Header.Set("User-Agent", "Prism/1.0")
+	resp, err := client.Do(req)
+	if err != nil || resp.StatusCode >= 400 {
+		return nil
+	}
+	defer resp.Body.Close()
+
+	var parsed struct {
+		Items []struct {
+			TxHash    string `json:"transaction_hash"`
+			Timestamp string `json:"timestamp"`
+			Method    string `json:"method"`
+			From      struct {
+				Hash string `json:"hash"`
+				Name string `json:"name"`
+			} `json:"from"`
+			To struct {
+				Hash string `json:"hash"`
+				Name string `json:"name"`
+			} `json:"to"`
+			Token struct {
+				Symbol       string `json:"symbol"`
+				Decimals     string `json:"decimals"`
+				ExchangeRate string `json:"exchange_rate"`
+			} `json:"token"`
+			Total struct {
+				Value    string `json:"value"`
+				Decimals string `json:"decimals"`
+			} `json:"total"`
+		} `json:"items"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&parsed); err != nil {
+		return nil
+	}
+	out := make([]TxActivity, 0, limit)
+	for i, it := range parsed.Items {
+		if i >= limit {
+			break
+		}
+		sym := strings.TrimSpace(it.Token.Symbol)
+		if sym == "" || len(sym) > 16 {
+			continue
+		}
+		decStr := it.Total.Decimals
+		if decStr == "" {
+			decStr = it.Token.Decimals
+		}
+		dec, _ := strconv.Atoi(decStr)
+		if dec <= 0 || dec > 30 {
+			dec = 18
+		}
+		valBig, ok := new(big.Float).SetString(it.Total.Value)
+		if !ok {
+			continue
+		}
+		div := new(big.Float).SetFloat64(math.Pow10(dec))
+		amt, _ := new(big.Float).Quo(valBig, div).Float64()
+		if amt <= 0 {
+			continue
+		}
+
+		usdVal := 0.0
+		if er, err := strconv.ParseFloat(it.Token.ExchangeRate, 64); err == nil && er > 0 {
+			usdVal = math.Round(amt*er*100) / 100
+		} else {
+			uSym := strings.ToUpper(sym)
+			if uSym == "USDC" || uSym == "USDT" || uSym == "DAI" || uSym == "USDC.E" || uSym == "USDE" {
+				usdVal = math.Round(amt*100) / 100
+			}
+		}
+
+		isIn := strings.EqualFold(it.To.Hash, addr)
+		dir := "out"
+		action := "Send"
+		sign := "-"
+		cp := "To " + shortAddrStr(it.To.Hash)
+		if it.To.Name != "" {
+			cp = "To " + it.To.Name
+		}
+		if isIn {
+			dir = "in"
+			action = "Receive"
+			sign = "+"
+			cp = "From " + shortAddrStr(it.From.Hash)
+			if it.From.Name != "" {
+				cp = "From " + it.From.Name
+			}
+		}
+		ts := it.Timestamp
+		var unixTS int64
+		if t, err := time.Parse(time.RFC3339, it.Timestamp); err == nil {
+			unixTS = t.Unix()
+			ts = t.UTC().Format("2006-01-02 15:04 UTC")
+		}
+		tokAmt := fmt.Sprintf("%s%s %s", sign, formatCompactNum(amt), sym)
+		out = append(out, TxActivity{
+			Hash:         it.TxHash,
+			Chain:        chainName,
+			Action:       action,
+			Category:     "transfer",
+			Direction:    dir,
+			TokenSymbol:  sym,
+			TokenAmount:  tokAmt,
+			Counterparty: cp,
+			Summary:      cp,
+			ValueUSD:     usdVal,
+			Timestamp:    ts,
+			UnixTime:     unixTS,
+			ExplorerURL:  explorerTxPrefix + it.TxHash,
+			Status:       "ok",
+		})
+	}
+	return out
+}
+
+func fetchHyperliquidActivity(addr string, limit int) []TxActivity {
+	payload, _ := json.Marshal(map[string]string{
+		"type": "userFills",
+		"user": addr,
+	})
+	client := &http.Client{Timeout: 5 * time.Second}
+	req, _ := http.NewRequest("POST", "https://api.hyperliquid.xyz/info", bytes.NewReader(payload))
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := client.Do(req)
+	if err != nil || resp.StatusCode >= 400 {
+		return nil
+	}
+	defer resp.Body.Close()
+
+	var fills []struct {
+		Coin      string `json:"coin"`
+		Dir       string `json:"dir"`
+		Px        string `json:"px"`
+		Sz        string `json:"sz"`
+		ClosedPnl string `json:"closedPnl"`
+		Time      int64  `json:"time"`
+		Hash      string `json:"hash"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&fills); err != nil {
+		return nil
+	}
+	out := make([]TxActivity, 0, limit)
+	for i, f := range fills {
+		if i >= limit {
+			break
+		}
+		px, _ := strconv.ParseFloat(f.Px, 64)
+		sz, _ := strconv.ParseFloat(f.Sz, 64)
+		pnl, _ := strconv.ParseFloat(f.ClosedPnl, 64)
+		valUSD := math.Round(px*sz*100) / 100
+		action := f.Dir
+		if action == "" {
+			action = "Perp Trade"
+		}
+		coin := f.Coin
+		if strings.HasPrefix(coin, "@") {
+			coin = "Spot " + coin
+		} else {
+			coin = coin + "-PERP"
+		}
+		ts := "recent"
+		var unixTS int64
+		if f.Time > 0 {
+			unixTS = f.Time / 1000
+			ts = time.UnixMilli(f.Time).UTC().Format("2006-01-02 15:04 UTC")
+		}
+		pxStr := fmt.Sprintf("%.2f", px)
+		if px < 1 {
+			pxStr = fmt.Sprintf("%.4f", px)
+		}
+		dir := "neutral"
+		if strings.Contains(strings.ToLower(action), "long") || strings.EqualFold(action, "buy") {
+			dir = "in"
+		} else if strings.Contains(strings.ToLower(action), "short") || strings.EqualFold(action, "sell") {
+			dir = "out"
+		}
+		summary := fmt.Sprintf("%s @ $%s", coin, pxStr)
+		if math.Abs(pnl) >= 0.01 {
+			summary = fmt.Sprintf("%s @ $%s (PnL %+.2f)", coin, pxStr, pnl)
+		}
+		out = append(out, TxActivity{
+			Hash:         f.Hash,
+			Chain:        "Hyperliquid L1",
+			Action:       action,
+			Category:     "perp",
+			Direction:    dir,
+			TokenSymbol:  coin,
+			TokenAmount:  fmt.Sprintf("%s %s", formatCompactNum(sz), f.Coin),
+			Counterparty: "Hyperliquid Orderbook",
+			Summary:      summary,
+			ValueUSD:     valUSD,
+			Timestamp:    ts,
+			UnixTime:     unixTS,
+			ExplorerURL:  "https://app.hyperliquid.xyz/explorer/tx/" + f.Hash,
+			Status:       "filled",
+		})
+	}
+	return out
+}
+
+func fetchHyperliquidLedger(addr string, limit int) []TxActivity {
+	payload, _ := json.Marshal(map[string]string{
+		"type": "userNonFundingLedgerUpdates",
+		"user": addr,
+	})
+	client := &http.Client{Timeout: 5 * time.Second}
+	req, _ := http.NewRequest("POST", "https://api.hyperliquid.xyz/info", bytes.NewReader(payload))
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := client.Do(req)
+	if err != nil || resp.StatusCode >= 400 {
+		return nil
+	}
+	defer resp.Body.Close()
+
+	var items []struct {
+		Time  int64  `json:"time"`
+		Hash  string `json:"hash"`
+		Delta struct {
+			Type   string `json:"type"`
+			USDC   string `json:"usdc"`
+			Token  string `json:"token"`
+			Amount string `json:"amount"`
+		} `json:"delta"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&items); err != nil {
+		return nil
+	}
+	out := make([]TxActivity, 0, limit)
+	// Newest items are usually at the end of ledger array
+	start := len(items) - limit
+	if start < 0 {
+		start = 0
+	}
+	for i := len(items) - 1; i >= start; i-- {
+		it := items[i]
+		amt, _ := strconv.ParseFloat(it.Delta.USDC, 64)
+		sym := "USDC"
+		if amt == 0 && it.Delta.Amount != "" {
+			amt, _ = strconv.ParseFloat(it.Delta.Amount, 64)
+			if it.Delta.Token != "" {
+				sym = it.Delta.Token
+			}
+		}
+		action := it.Delta.Type
+		dir := "neutral"
+		sign := ""
+		switch strings.ToLower(it.Delta.Type) {
+		case "deposit":
+			action = "Deposit"
+			dir = "in"
+			sign = "+"
+		case "withdraw":
+			action = "Withdraw"
+			dir = "out"
+			sign = "-"
+		case "internaltransfer", "spottransfer", "accountclasstransfer":
+			action = "Transfer"
+			if amt >= 0 {
+				dir = "in"
+				sign = "+"
+			} else {
+				dir = "out"
+				sign = "-"
+			}
+		default:
+			if action == "" {
+				action = "Ledger Update"
+			}
+		}
+		absAmt := math.Abs(amt)
+		ts := "recent"
+		var unixTS int64
+		if it.Time > 0 {
+			unixTS = it.Time / 1000
+			ts = time.UnixMilli(it.Time).UTC().Format("2006-01-02 15:04 UTC")
+		}
+		usdVal := 0.0
+		if sym == "USDC" {
+			usdVal = math.Round(absAmt*100) / 100
+		}
+		out = append(out, TxActivity{
+			Hash:         it.Hash,
+			Chain:        "Hyperliquid L1",
+			Action:       action,
+			Category:     "ledger",
+			Direction:    dir,
+			TokenSymbol:  sym,
+			TokenAmount:  fmt.Sprintf("%s%s %s", sign, formatCompactNum(absAmt), sym),
+			Counterparty: "Hyperliquid Vault / Bridge",
+			Summary:      "Hyperliquid L1 " + action,
+			ValueUSD:     usdVal,
+			Timestamp:    ts,
+			UnixTime:     unixTS,
+			ExplorerURL:  "https://app.hyperliquid.xyz/explorer/tx/" + it.Hash,
+			Status:       "ok",
+		})
+	}
+	return out
+}
+
+func fetchBlockscoutActivity(addr string) []TxActivity {
+	type chainSpec struct {
+		base     string
+		explorer string
+		name     string
+	}
+	evmChains := []chainSpec{
+		{"https://eth.blockscout.com", "https://etherscan.io/tx/", "Ethereum"},
+		{"https://arbitrum.blockscout.com", "https://arbiscan.io/tx/", "Arbitrum"},
+		{"https://base.blockscout.com", "https://basescan.org/tx/", "Base"},
+		{"https://optimism.blockscout.com", "https://optimistic.etherscan.io/tx/", "Optimism"},
+		{"https://polygon.blockscout.com", "https://polygonscan.com/tx/", "Polygon"},
+	}
+
+	var (
+		mu     sync.Mutex
+		wg     sync.WaitGroup
+		merged = make([]TxActivity, 0, 120)
+	)
+	appendAll := func(items []TxActivity) {
+		if len(items) == 0 {
+			return
+		}
+		mu.Lock()
+		merged = append(merged, items...)
+		mu.Unlock()
+	}
+
+	// Hyperliquid fills + deposits/withdrawals
+	wg.Add(2)
+	go func() { defer wg.Done(); appendAll(fetchHyperliquidActivity(addr, 20)) }()
+	go func() { defer wg.Done(); appendAll(fetchHyperliquidLedger(addr, 15)) }()
+
+	// 5 EVM Chains: Token Transfers + Contract/Native Transactions
+	for _, c := range evmChains {
+		spec := c
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			appendAll(fetchBlockscoutTokenTransfers(spec.base, spec.explorer, spec.name, addr, 15))
+		}()
+		go func() {
+			defer wg.Done()
+			appendAll(fetchBlockscoutChainActivity(spec.base, spec.explorer, spec.name, addr, 8))
+		}()
+	}
+	wg.Wait()
+
+	// Deduplicate by chain + hash + category + token_symbol
+	seen := make(map[string]bool, len(merged))
+	dedup := make([]TxActivity, 0, len(merged))
+	for _, it := range merged {
+		k := it.Chain + "|" + strings.ToLower(it.Hash) + "|" + it.Category + "|" + it.TokenSymbol
+		if seen[k] {
+			continue
+		}
+		seen[k] = true
+		dedup = append(dedup, it)
+	}
+
+	sort.Slice(dedup, func(i, j int) bool {
+		if dedup[i].UnixTime != dedup[j].UnixTime {
+			return dedup[i].UnixTime > dedup[j].UnixTime
+		}
+		return dedup[i].Timestamp > dedup[j].Timestamp
+	})
+	if len(dedup) > 80 {
+		dedup = dedup[:80]
+	}
+	return dedup
 }
 
 func sampleApprovals(chain string) []ApprovalItem {

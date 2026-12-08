@@ -4,7 +4,6 @@ import { ArrowRight, ArrowUp, Check, ChevronDown, ChevronLeft, ChevronRight, X }
 
 interface Props {
   onOpenAuth: (mode: "login" | "register") => void;
-  onInstantDemo: () => void;
 }
 
 type FeatureTab = "advisor" | "yield" | "perp" | "risk";
@@ -108,8 +107,8 @@ const FEATURE_TABS: {
   {
     id: "perp",
     label: "Perp Opportunities",
-    title: "Find cheaper funding & fees across 4 venues",
-    desc: "Compares live funding APR and maker/taker bps across Hyperliquid, Binance, Bybit, and dYdX for your exact side.",
+    title: "Find cheaper funding & fees across 10 venues",
+    desc: "Compares live funding APR and maker/taker bps across 10 CEX & DEX venues including Hyperliquid, Binance, Bybit, OKX, and dYdX.",
     cta: "Compare Perp Venues",
     shot: "/screenshots/perp.png"
   },
@@ -117,7 +116,7 @@ const FEATURE_TABS: {
     id: "risk",
     label: "Asset Dashboard",
     title: "All-in-one multi-chain asset dashboard",
-    desc: "Combines 7 EVM & Solana chains, DeFi borrows, liquidation stress tests, and 24h gainers/losers in one view.",
+    desc: "Combines 7 EVM & Solana chains, DeFi borrows, liquidation simulations, and 24h gainers/losers in one view.",
     cta: "Open Asset Dashboard",
     shot: "/screenshots/portfolio.png"
   }
@@ -135,8 +134,8 @@ const CAROUSEL_SLIDES = [
     src: "/screenshots/portfolio.png"
   },
   {
-    title: "4-venue perpetual funding matrix",
-    caption: "Live annualized funding and fee comparison before you open or hold.",
+    title: "10-venue perpetual funding matrix",
+    caption: "Live annualized funding and fee comparison across CEX & DEX venues before you trade.",
     src: "/screenshots/perp.png"
   }
 ];
@@ -150,12 +149,12 @@ const BENEFIT_ITEMS = [
   },
   {
     title: "Perp funding & fee optimization",
-    desc: "Calculates whether holding LONG or SHORT is cheaper on Hyperliquid, Binance, Bybit, or dYdX.",
+    desc: "Calculates whether holding LONG or SHORT is cheaper across 10 CEX & DEX venues including Hyperliquid, Binance, Bybit, OKX, and dYdX.",
     metric: "Save 40%+",
     detail: "Accounts for 1h/8h funding APR + taker bps"
   },
   {
-    title: "DeFi liquidation stress test",
+    title: "DeFi liquidation simulator",
     desc: "Simulates 5% to 60% collateral drops on active borrows so you know your exact Health Factor buffer.",
     metric: "HF 1.80+",
     detail: "Instant liquidation threshold preview"
@@ -179,7 +178,7 @@ const MARQUEE_ROW_1 = [
 const MARQUEE_ROW_2 = [
   { tag: "PERP", text: "BTC-PERP funding spread saves ~$91/mo per $10k" },
   { tag: "YIELD", text: "USDC idle on Arbitrum -> 9.40% audited pool" },
-  { tag: "STRESS", text: "Health Factor simulation up to -60% market drop" },
+  { tag: "RISK", text: "Health Factor simulation up to -60% market drop" },
   { tag: "MOVER", text: "Instant 24h top gainers & top losers ranking" },
   { tag: "SYNC", text: "Save & label unlimited EVM + Solana wallets" }
 ];
@@ -191,7 +190,7 @@ const FAQS = [
   },
   {
     q: "How does the Perp Funding & Fee Matrix work?",
-    a: "It pulls live funding rates from Hyperliquid, Binance Futures, Bybit, and dYdX, then scores each venue based on your LONG or SHORT direction plus maker/taker fees."
+    a: "It pulls live funding rates across 10 CEX and DEX venues including Hyperliquid, Binance Futures, Bybit, OKX, Bitget, Gate.io, MEXC, dYdX, Orderly, and Paradex, then scores each venue based on your LONG or SHORT direction plus maker/taker fees."
   },
   {
     q: "Can I track multiple wallets at the same time?",
@@ -203,7 +202,7 @@ const FAQS = [
   },
   {
     q: "Is Prism free to use?",
-    a: "Yes. You can create a free account or launch the live workspace immediately to scan any address."
+    a: "Yes. Create a free account to track your multi-chain wallets, DeFi positions, perpetual markets, and tax reports."
   }
 ];
 
@@ -265,7 +264,7 @@ const AETHEREAL_SOCIALS = [
   }
 ];
 
-export function LandingPage({ onOpenAuth, onInstantDemo }: Props) {
+export function LandingPage({ onOpenAuth }: Props) {
   const [featureTab, setFeatureTab] = useState<FeatureTab>("advisor");
   const [[slideIdx, slideDir], setSlideState] = useState<[number, number]>([0, 1]);
   const [openBenefit, setOpenBenefit] = useState(0);
@@ -378,10 +377,10 @@ export function LandingPage({ onOpenAuth, onInstantDemo }: Props) {
               <ArrowRight className="h-4 w-4" />
             </button>
             <button
-              onClick={onInstantDemo}
+              onClick={() => onOpenAuth("login")}
               className="inline-flex h-11 items-center rounded-full border border-white/12 bg-[#14171E] px-6 text-sm font-medium text-[#F2F2EF] transition-all duration-200 hover:border-white/25 hover:bg-[#1B1F29] cursor-pointer"
             >
-              Open Live Workspace
+              Sign in
             </button>
           </motion.div>
         </motion.section>
@@ -485,7 +484,7 @@ export function LandingPage({ onOpenAuth, onInstantDemo }: Props) {
                 </p>
                 <div className="pt-2">
                   <button
-                    onClick={onInstantDemo}
+                    onClick={() => onOpenAuth("register")}
                     className="inline-flex rounded-full border border-white/15 px-5 py-2 text-xs font-medium text-[#F2F2EF] transition-colors hover:border-[#A3F7BF]/50 hover:text-[#A3F7BF] cursor-pointer"
                   >
                     Learn more
@@ -539,12 +538,12 @@ export function LandingPage({ onOpenAuth, onInstantDemo }: Props) {
                   Multi-Chain Coverage
                 </h3>
                 <p className="max-w-md text-sm leading-relaxed text-[#828894]">
-                  Combine EVM and Solana wallets, lending borrows, and 4 perpetual venues in one
+                  Combine EVM and Solana wallets, lending borrows, and 10 perpetual venues in one
                   place.
                 </p>
                 <div className="pt-2">
                   <button
-                    onClick={onInstantDemo}
+                    onClick={() => onOpenAuth("register")}
                     className="inline-flex rounded-full border border-white/15 px-5 py-2 text-xs font-medium text-[#F2F2EF] transition-colors hover:border-[#A3F7BF]/50 hover:text-[#A3F7BF] cursor-pointer"
                   >
                     Learn more
@@ -610,7 +609,7 @@ export function LandingPage({ onOpenAuth, onInstantDemo }: Props) {
                 </h3>
                 <p className="text-sm leading-relaxed text-[#8A909E]">{activeFeature.desc}</p>
                 <button
-                  onClick={onInstantDemo}
+                  onClick={() => onOpenAuth("register")}
                   className="inline-flex h-10 items-center gap-2 rounded-full border border-white/15 bg-[#121620] px-5 text-xs font-medium text-[#F2F2EF] transition-colors hover:border-[#A3F7BF]/50 hover:text-[#A3F7BF] cursor-pointer"
                 >
                   {activeFeature.cta}
@@ -895,8 +894,8 @@ export function LandingPage({ onOpenAuth, onInstantDemo }: Props) {
                 {[
                   "AI Portfolio Health Score with ranked action items",
                   "Automatic idle yield matching against audited pools",
-                  "Live 4-venue perp funding & fee optimizer",
-                  "Interactive collateral-drop Health Factor stress test",
+                  "Live 10-venue perp funding & fee optimizer",
+                  "Interactive collateral-drop Health Factor simulator",
                   "Multi-address EVM & Solana bundle with cloud sync"
                 ].map((txt) => (
                   <li key={txt} className="flex items-start gap-3">
@@ -1018,7 +1017,7 @@ export function LandingPage({ onOpenAuth, onInstantDemo }: Props) {
               Smarter portfolio decisions start here
             </h2>
             <p className="mx-auto max-w-lg text-sm text-[#8A909E] sm:text-base">
-              Create a free account or jump straight into the live workspace.
+              Create a free account or sign in to access your unified portfolio workspace.
             </p>
             <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
               <button
@@ -1029,10 +1028,10 @@ export function LandingPage({ onOpenAuth, onInstantDemo }: Props) {
                 <ArrowRight className="h-4 w-4" />
               </button>
               <button
-                onClick={onInstantDemo}
+                onClick={() => onOpenAuth("login")}
                 className="inline-flex h-11 items-center rounded-full border border-white/12 bg-[#15181F] px-7 text-sm font-medium text-[#F2F2EF] hover:bg-[#1E232D] cursor-pointer"
               >
-                Open Live Workspace
+                Sign in
               </button>
             </div>
           </motion.div>

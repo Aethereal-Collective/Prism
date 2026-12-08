@@ -124,9 +124,16 @@ export interface TxActivity {
   hash: string;
   chain: string;
   action: string;
+  category?: string;
+  direction?: "in" | "out" | "neutral" | string;
+  token_symbol?: string;
+  token_amount?: string;
+  counterparty?: string;
   summary: string;
   value_usd: number;
   timestamp: string;
+  unix_time?: number;
+  explorer_url?: string;
   status: string;
 }
 
@@ -167,6 +174,7 @@ export interface YieldOpportunity {
 
 export interface VenueFundingQuote {
   venue: string;
+  venue_type?: string;
   funding_apr_pct: number;
   maker_fee_bps: number;
   taker_fee_bps: number;
@@ -206,6 +214,44 @@ export interface AIActionItem {
   estimated_impact_usd: number;
 }
 
+export interface MarketRegimeSnapshot {
+  fear_greed_value: number;
+  fear_greed_label: string;
+  btc_dominance: number;
+  eth_dominance: number;
+  total_market_cap_usd: number;
+  total_volume_24h_usd: number;
+  regime_verdict: string;
+  portfolio_alignment: string;
+}
+
+export interface TokenRiskAudit {
+  symbol: string;
+  coin_id: number;
+  value_usd: number;
+  float_pct: number;
+  liquidity_pct: number;
+  fdv_ratio: number;
+  signal: string;
+  risk_note: string;
+}
+
+export interface DilutionAuditSummary {
+  high_dilution_usd: number;
+  thin_liquidity_usd: number;
+  audited_tokens: TokenRiskAudit[];
+}
+
+export interface RWAParityItem {
+  symbol: string;
+  name: string;
+  coin_id: number;
+  token_price_usd: number;
+  physical_spot_usd: number;
+  spread_pct: number;
+  status: string;
+}
+
 export interface AIAdvisorReport {
   address: string;
   generated_at: string;
@@ -214,6 +260,9 @@ export interface AIAdvisorReport {
   executive_summary: string;
   total_24h_delta_usd: number;
   total_24h_delta_pct: number;
+  market_regime?: MarketRegimeSnapshot;
+  dilution_audit?: DilutionAuditSummary;
+  rwa_parity?: RWAParityItem[];
   top_gainers: TokenMover[];
   top_losers: TokenMover[];
   yield_opportunities: YieldOpportunity[];

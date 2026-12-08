@@ -89,8 +89,32 @@ export function AuthPage({ initialMode = "login", onBack, onAuthenticated }: Pro
 
     setLoading(true);
     try {
-      if (isSupabaseConfigured && supabase) {
-        if (mode === "login") {
+      if (mode === "login") {
+        // Try Prism backend auth first; fall back to cloud auth if not in local store
+        try {
+          const res = await fetch("/api/auth/login", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ email: cleanEmail, password })
+          });
+          if (res.ok) {
+            const data = await res.json();
+            onAuthenticated(data.token, data.user);
+            return;
+          }
+          if (!isSupabaseConfigured || !supabase) {
+            const data = await res.json().catch(() => ({}));
+            setError(data.error || "Invalid email or password.");
+            return;
+          }
+        } catch {
+          if (!isSupabaseConfigured || !supabase) {
+            setError("Authentication service unavailable.");
+            return;
+          }
+        }
+
+        if (isSupabaseConfigured && supabase) {
           const { data, error: authErr } = await supabase.auth.signInWithPassword({
             email: cleanEmail,
             password
@@ -109,57 +133,54 @@ export function AuthPage({ initialMode = "login", onBack, onAuthenticated }: Pro
             plan: "free"
           });
           return;
-        } else {
-          const cleanUser =
-            username.trim().replace(/[^a-zA-Z0-9_-]/g, "") ||
-            cleanEmail.split("@")[0].replace(/[^a-zA-Z0-9_-]/g, "");
-          if (cleanUser.length < 2) {
-            setError("Handle must be at least 2 characters.");
-            return;
-          }
-          const { data, error: authErr } = await supabase.auth.signUp({
-            email: cleanEmail,
-            password,
-            options: { data: { username: cleanUser } }
-          });
-          if (authErr) {
-            setError(authErr.message);
-            return;
-          }
-          if (data.user) {
-            await supabase.from("profiles").upsert({
-              id: data.user.id,
-              username: cleanUser,
-              email: data.user.email || cleanEmail,
-              plan: "free"
-            });
-          }
-          if (!data.session || !data.user) {
-            setNotice("Account created. Confirm your email address, then sign in.");
-            setMode("login");
-            setPassword("");
-            setConfirmPw("");
-            return;
-          }
-          onAuthenticated(data.session.access_token, {
+        }
+      }
+
+      if (isSupabaseConfigured && supabase) {
+        const cleanUser =
+          username.trim().replace(/[^a-zA-Z0-9_-]/g, "") ||
+          cleanEmail.split("@")[0].replace(/[^a-zA-Z0-9_-]/g, "");
+        if (cleanUser.length < 2) {
+          setError("Handle must be at least 2 characters.");
+          return;
+        }
+        const { data, error: authErr } = await supabase.auth.signUp({
+          email: cleanEmail,
+          password,
+          options: { data: { username: cleanUser } }
+        });
+        if (authErr) {
+          setError(authErr.message);
+          return;
+        }
+        if (data.user) {
+          await supabase.from("profiles").upsert({
             id: data.user.id,
             username: cleanUser,
             email: data.user.email || cleanEmail,
             plan: "free"
           });
+        }
+        if (!data.session || !data.user) {
+          setNotice("Account created. Confirm your email address, then sign in.");
+          setMode("login");
+          setPassword("");
+          setConfirmPw("");
           return;
         }
+        onAuthenticated(data.session.access_token, {
+          id: data.user.id,
+          username: cleanUser,
+          email: data.user.email || cleanEmail,
+          plan: "free"
+        });
+        return;
       }
 
-      const endpoint = mode === "login" ? "/api/auth/login" : "/api/auth/register";
-      const res = await fetch(endpoint, {
+      const res = await fetch("/api/auth/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(
-          mode === "login"
-            ? { email: cleanEmail, password }
-            : { username: username.trim(), email: cleanEmail, password }
-        )
+        body: JSON.stringify({ username: username.trim(), email: cleanEmail, password })
       });
       const data = await res.json();
       if (!res.ok) {

@@ -119,6 +119,156 @@ export function AIAdvisorPanel({ report, loading, currency, onRefresh }: AIAdvis
           </section>
         )}
 
+        {report?.market_regime && (
+          <section className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold text-[#F2F2EF]">Market Regime &amp; Portfolio Alignment</h2>
+              <span className="font-mono text-xs text-[#A3F7BF]">{report.market_regime.regime_verdict}</span>
+            </div>
+            <div className="rounded-2xl border border-white/[0.08] bg-[#14171E] p-5 space-y-4">
+              <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+                <div>
+                  <div className="text-[11px] text-[#7C828D]">Fear &amp; Greed</div>
+                  <div
+                    className={`mt-1 font-mono text-lg font-semibold ${
+                      report.market_regime.fear_greed_value <= 35
+                        ? "text-[#FF5A52]"
+                        : report.market_regime.fear_greed_value >= 65
+                          ? "text-[#A3F7BF]"
+                          : "text-[#F2F2EF]"
+                    }`}
+                  >
+                    {report.market_regime.fear_greed_value}{" "}
+                    <span className="text-xs font-normal text-[#828894]">
+                      {report.market_regime.fear_greed_label}
+                    </span>
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[11px] text-[#7C828D]">BTC Dominance</div>
+                  <div className="mt-1 font-mono text-lg font-semibold text-[#F2F2EF]">
+                    {report.market_regime.btc_dominance.toFixed(1)}%
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[11px] text-[#7C828D]">ETH Dominance</div>
+                  <div className="mt-1 font-mono text-lg font-semibold text-[#F2F2EF]">
+                    {report.market_regime.eth_dominance.toFixed(1)}%
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[11px] text-[#7C828D]">Global Market Cap</div>
+                  <div className="mt-1 font-mono text-lg font-semibold text-[#F2F2EF]">
+                    {formatMoney(report.market_regime.total_market_cap_usd, currency)}
+                  </div>
+                </div>
+              </div>
+              <div className="border-t border-white/[0.06] pt-3 text-xs text-[#D6D8DF]">
+                {report.market_regime.portfolio_alignment}
+              </div>
+            </div>
+          </section>
+        )}
+
+        {report?.dilution_audit && report.dilution_audit.audited_tokens.length > 0 && (
+          <section className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold text-[#F2F2EF]">Liquidity &amp; Dilution Audit</h2>
+              <div className="flex items-center gap-3 font-mono text-xs">
+                <span className="text-[#828894]">
+                  High Dilution:{" "}
+                  <strong className={report.dilution_audit.high_dilution_usd > 0 ? "text-[#FF5A52]" : "text-[#A3F7BF]"}>
+                    {formatMoney(report.dilution_audit.high_dilution_usd, currency)}
+                  </strong>
+                </span>
+                <span className="text-[#828894]">
+                  Thin Liquidity:{" "}
+                  <strong className={report.dilution_audit.thin_liquidity_usd > 0 ? "text-[#FF5A52]" : "text-[#A3F7BF]"}>
+                    {formatMoney(report.dilution_audit.thin_liquidity_usd, currency)}
+                  </strong>
+                </span>
+              </div>
+            </div>
+
+            <div className="divide-y divide-white/[0.06] rounded-2xl border border-white/[0.08] bg-[#14171E]">
+              {report.dilution_audit.audited_tokens.map((tk) => (
+                <div
+                  key={tk.symbol}
+                  className="grid grid-cols-2 items-center gap-4 px-5 py-3.5 text-xs sm:grid-cols-[1.3fr_1fr_1fr_1.6fr]"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <CoinIcon id={tk.coin_id} symbol={tk.symbol} />
+                    <div>
+                      <div className="font-semibold text-[#F2F2EF]">{tk.symbol}</div>
+                      <div className="font-mono text-[11px] text-[#828894]">
+                        {formatMoney(tk.value_usd, currency)}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="font-mono">
+                    <div className="text-[10px] text-[#7C828D]">Float / FDV</div>
+                    <div className={tk.float_pct < 35 ? "font-semibold text-[#FF5A52]" : "text-[#F2F2EF]"}>
+                      {tk.float_pct.toFixed(1)}% · {tk.fdv_ratio.toFixed(2)}x
+                    </div>
+                  </div>
+                  <div className="font-mono">
+                    <div className="text-[10px] text-[#7C828D]">24h Vol / MCap</div>
+                    <div className={tk.liquidity_pct < 1.5 ? "font-semibold text-[#FF5A52]" : "text-[#A3F7BF]"}>
+                      {tk.liquidity_pct.toFixed(2)}%
+                    </div>
+                  </div>
+                  <div className="text-[11px] text-[#9EA4B0]">{tk.risk_note}</div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {report?.rwa_parity && report.rwa_parity.length > 0 && (
+          <section className="space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-[#F2F2EF]">Tokenized Gold vs Physical Spot Parity</h2>
+              <span className="font-mono text-xs text-[#828894]">Live Premium / Discount</span>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {report.rwa_parity.map((r) => (
+                <div
+                  key={r.symbol}
+                  className="flex items-center justify-between rounded-2xl border border-white/[0.08] bg-[#14171E] p-4"
+                >
+                  <div className="flex items-center gap-3">
+                    <CoinIcon id={r.coin_id} symbol={r.symbol} />
+                    <div>
+                      <div className="text-xs font-semibold text-[#F2F2EF]">
+                        {r.name} <span className="font-mono text-[#828894]">({r.symbol})</span>
+                      </div>
+                      <div className="mt-0.5 font-mono text-[11px] text-[#828894]">
+                        Token {formatMoney(r.token_price_usd, currency)} vs Spot{" "}
+                        {formatMoney(r.physical_spot_usd, currency)}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="text-right font-mono">
+                    <div
+                      className={`text-sm font-semibold ${
+                        Math.abs(r.spread_pct) < 0.35
+                          ? "text-[#A3F7BF]"
+                          : r.spread_pct > 0
+                            ? "text-amber-300"
+                            : "text-[#FF5A52]"
+                      }`}
+                    >
+                      {r.spread_pct >= 0 ? "+" : ""}
+                      {r.spread_pct.toFixed(2)}%
+                    </div>
+                    <div className="text-[10px] text-[#7C828D]">{r.status}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
         {report && (
           <section className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -288,7 +438,7 @@ export function AIAdvisorPanel({ report, loading, currency, onRefresh }: AIAdvis
           <section className="space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-semibold text-[#F2F2EF]">Perp Fee & Funding Rate Optimizer</h2>
-              <span className="font-mono text-xs text-[#828894]">Hyperliquid vs Binance vs Bybit vs dYdX</span>
+              <span className="font-mono text-xs text-[#828894]">10 Live CEX & DEX Venues</span>
             </div>
             <div className="space-y-4">
               {report.perp_advices.map((pa, idx) => (
@@ -335,15 +485,28 @@ export function AIAdvisorPanel({ report, loading, currency, onRefresh }: AIAdvis
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2">
+                          <div className="flex min-w-0 items-center gap-2">
                             <ProtocolIcon name={v.venue} />
-                            <span className="text-xs font-medium text-[#F2F2EF]">{v.venue}</span>
+                            <span className="truncate text-xs font-medium text-[#F2F2EF]">{v.venue}</span>
                           </div>
-                          {v.is_recommended && (
-                            <span className="rounded bg-[#A3F7BF] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#0B0E11]">
-                              BEST
-                            </span>
-                          )}
+                          <div className="flex shrink-0 items-center gap-1">
+                            {v.venue_type && (
+                              <span
+                                className={`rounded px-1.5 py-0.5 font-mono text-[9px] font-semibold ${
+                                  v.venue_type === "DEX"
+                                    ? "bg-white/[0.08] text-[#A3F7BF]"
+                                    : "bg-white/[0.06] text-[#9EA4B0]"
+                                }`}
+                              >
+                                {v.venue_type}
+                              </span>
+                            )}
+                            {v.is_recommended && (
+                              <span className="rounded bg-[#A3F7BF] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#0B0E11]">
+                                BEST
+                              </span>
+                            )}
+                          </div>
                         </div>
                         <div className="mt-2 font-mono text-sm font-semibold text-[#F2F2EF]">
                           {v.funding_apr_pct >= 0 ? "+" : ""}

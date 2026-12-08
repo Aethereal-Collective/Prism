@@ -101,7 +101,13 @@ const PROTOCOL_LOGOS: Record<string, string> = {
   hyperliquid: "https://s2.coinmarketcap.com/static/img/coins/64x64/32196.png",
   "binance futures": "https://s2.coinmarketcap.com/static/img/exchanges/64x64/270.png",
   "bybit perps": "https://s2.coinmarketcap.com/static/img/exchanges/64x64/521.png",
+  "okx perps": "https://s2.coinmarketcap.com/static/img/exchanges/64x64/294.png",
+  "bitget futures": "https://s2.coinmarketcap.com/static/img/exchanges/64x64/513.png",
+  "gate.io futures": "https://s2.coinmarketcap.com/static/img/exchanges/64x64/302.png",
+  "mexc futures": "https://s2.coinmarketcap.com/static/img/exchanges/64x64/544.png",
   "dydx v4": "https://s2.coinmarketcap.com/static/img/coins/64x64/28324.png",
+  "orderly network": "https://s2.coinmarketcap.com/static/img/coins/64x64/32757.png",
+  paradex: "https://icons.llamao.fi/icons/protocols/paradex?w=64&h=64",
   "gmx v2": "https://s2.coinmarketcap.com/static/img/coins/64x64/11857.png",
   "drift perps": "https://s2.coinmarketcap.com/static/img/coins/64x64/31278.png",
   drift: "https://s2.coinmarketcap.com/static/img/coins/64x64/31278.png",
@@ -112,6 +118,9 @@ const CHAIN_LOGOS: Record<string, string> = {
   Ethereum: "https://s2.coinmarketcap.com/static/img/coins/64x64/1027.png",
   Arbitrum: "https://s2.coinmarketcap.com/static/img/coins/64x64/11841.png",
   Base: "https://icons.llamao.fi/icons/chains/rsz_base.jpg",
+  Optimism: "https://s2.coinmarketcap.com/static/img/coins/64x64/11840.png",
+  Polygon: "https://s2.coinmarketcap.com/static/img/coins/64x64/3890.png",
+  "BNB Chain": "https://s2.coinmarketcap.com/static/img/coins/64x64/1839.png",
   Solana: "https://s2.coinmarketcap.com/static/img/coins/64x64/5426.png",
   "Hyperliquid L1": "https://s2.coinmarketcap.com/static/img/coins/64x64/32196.png"
 };

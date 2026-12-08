@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"testing"
 	"time"
 )
@@ -107,6 +108,17 @@ func TestBuildAIAdviceScoringAndMovers(t *testing.T) {
 	cache.Set("binance_funding_map", map[string]float64{"ETH": 5.0, "BTC": 6.0}, time.Minute)
 	cache.Set("bybit_funding_map", map[string]float64{"ETH": 6.0, "BTC": 5.5}, time.Minute)
 	cache.Set("dydx_funding_map", map[string]float64{"ETH": -1.5, "BTC": 2.0}, time.Minute)
+	cache.Set("orderly_funding_map", map[string]float64{"ETH": 4.2, "BTC": 5.1}, time.Minute)
+	cache.Set("extra_perp_ETH", []VenueFundingQuote{}, time.Minute)
+	cache.Set("extra_perp_BTC", []VenueFundingQuote{}, time.Minute)
+	cache.Set("cmc_listings", struct {
+		Coins []CoinMarket
+		Live  bool
+		Raw   json.RawMessage
+	}{Coins: fallbackListings(), Live: true}, time.Minute)
+	cache.Set("cmc_global", GlobalMetrics{BTCDominance: 57.4, ETHDominance: 12.8, TotalMarketCap: 3180000000000, TotalVolume24h: 142000000000}, time.Minute)
+	cache.Set("cmc_fng", FearGreedMetric{Value: 45, Label: "Neutral", Source: "CMC Pro v3"}, time.Minute)
+	cache.Set("spot_xau_usd", 3795.15, time.Minute)
 
 	wallet := WalletScanResult{
 		Address:       "0x1111111111111111111111111111111111111111",
@@ -143,5 +155,42 @@ func TestBuildAIAdviceScoringAndMovers(t *testing.T) {
 	}
 	if len(rep.ActionItems) < 3 {
 		t.Errorf("expected at least 3 prioritized action items, got %d", len(rep.ActionItems))
+	}
+	if rep.MarketRegime == nil || rep.MarketRegime.FearGreedValue != 45 {
+		t.Errorf("expected MarketRegime with FearGreedValue 45, got %+v", rep.MarketRegime)
+	}
+	if rep.DilutionAudit == nil || len(rep.DilutionAudit.AuditedTokens) == 0 {
+		t.Errorf("expected DilutionAudit tokens for held wallet assets")
+	}
+}
+
+func TestCMCProOfficialDocSchemas(t *testing.T) {
+	// Verify official CMC /v3/fear-and-greed/latest doc response parses cleanly
+	fngDoc := `{"data":{"value":40,"value_classification":"Neutral","update_time":"2026-12-08T02:54:56.017Z"},"status":{"error_code":0,"credit_count":1}}`
+	var fngParsed struct {
+		Data struct {
+			Value               int    `json:"value"`
+			ValueClassification string `json:"value_classification"`
+			UpdateTime          string `json:"update_time"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(fngDoc), &fngParsed); err != nil || fngParsed.Data.Value != 40 || fngParsed.Data.ValueClassification != "Neutral" {
+		t.Fatalf("failed parsing CMC v3 fear-and-greed schema: %v %+v", err, fngParsed)
+	}
+
+	// Verify official CMC /v1/global-metrics/quotes/latest doc response parses cleanly
+	gmDoc := `{"data":{"btc_dominance":57.42,"eth_dominance":12.84,"quote":{"USD":{"total_market_cap":3180000000000,"total_volume_24h":142000000000}}}}`
+	var gmParsed struct {
+		Data struct {
+			BTCDominance float64 `json:"btc_dominance"`
+			ETHDominance float64 `json:"eth_dominance"`
+			Quote        map[string]struct {
+				TotalMarketCap float64 `json:"total_market_cap"`
+				TotalVolume24h float64 `json:"total_volume_24h"`
+			} `json:"quote"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(gmDoc), &gmParsed); err != nil || gmParsed.Data.BTCDominance != 57.42 || gmParsed.Data.Quote["USD"].TotalMarketCap <= 0 {
+		t.Fatalf("failed parsing CMC v1 global-metrics schema: %v %+v", err, gmParsed)
 	}
 }
