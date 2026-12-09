@@ -3,7 +3,8 @@
   "services": {
     "backend": {
       "root": "backend",
-      "runtime": "go"
+      "framework": "go",
+      "entrypoint": "main.go"
     },
     "web": {
       "root": "web",
