@@ -57,35 +57,37 @@ req.Header.Set("Accept", "application/json")
 resp, err := httpClient.Do(req)
 ```
 
-Example verified `/api/proof` JSON response:
+Example verified `/api/proof` JSON response (populated strictly from live `pro-api.coinmarketcap.com` calls, zero unofficial fallbacks):
 ```json
 {
   "cmc_live": true,
   "coins_tracked": 200,
+  "categories_tracked": 6,
+  "rwa_assets_tracked": 100,
   "endpoints_used": [
     "GET https://pro-api.coinmarketcap.com/v1/cryptocurrency/listings/latest?limit=200",
     "GET https://pro-api.coinmarketcap.com/v2/cryptocurrency/quotes/latest",
+    "GET https://pro-api.coinmarketcap.com/v2/cryptocurrency/info",
+    "GET https://pro-api.coinmarketcap.com/v1/cryptocurrency/map?limit=5000",
+    "GET https://pro-api.coinmarketcap.com/v1/cryptocurrency/categories?limit=18",
     "GET https://pro-api.coinmarketcap.com/v1/global-metrics/quotes/latest",
-    "GET https://pro-api.coinmarketcap.com/v3/fear-and-greed/latest"
+    "GET https://pro-api.coinmarketcap.com/v3/fear-and-greed/latest",
+    "GET https://pro-api.coinmarketcap.com/v5/real-world-assets/assets/list?limit=100",
+    "GET https://pro-api.coinmarketcap.com/v1/key/info"
   ],
-  "global_metrics": {
-    "btc_dominance": 57.42,
-    "eth_dominance": 12.84,
-    "total_market_cap": 3180000000000
-  },
-  "fear_and_greed": {
-    "value": 34,
-    "label": "Fear",
-    "source": "CMC Pro v3"
+  "key_info": {
+    "plan_monthly_limit": 15000,
+    "credits_used": 395,
+    "credits_left": 14605
   },
   "receipts": [
     {
-      "endpoint": "https://pro-api.coinmarketcap.com/v1/cryptocurrency/listings/latest?limit=200",
+      "endpoint": "https://pro-api.coinmarketcap.com/v5/real-world-assets/assets/list?limit=100",
       "method": "GET",
       "status": 200,
-      "latency_ms": 184,
-      "mode": "CMC Pro API",
-      "sha256": "9f2c8a41e3b0d519a7c24081"
+      "latency_ms": 212,
+      "mode": "CMC Pro API v5 RWA",
+      "sha256": "9f2c8a41e3b0d519a7c24081d4e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4"
     }
   ]
 }

@@ -757,30 +757,28 @@ func main() {
 		fng := FetchCMCFearAndGreed(state.cache)
 		keyInfo := FetchCMCKeyInfo(state.cache)
 		sectors := FetchCMCCategories(state.cache)
+		rwaList := FetchCMCRWATokens(state.cache)
+		_ = fetchCMCActiveMap(state.cache)
+		receipts := GetCMCReceipts()
+		endpointsObserved := make([]string, 0, len(receipts))
+		for _, rec := range receipts {
+			endpointsObserved = append(endpointsObserved, rec.Method+" "+rec.Endpoint)
+		}
 		var preview json.RawMessage = raw
 		if len(coins) > 0 && len(raw) > 2000 {
 			preview = raw[:2000]
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
-			"cmc_live": live,
-			"endpoints_used": []string{
-				"GET https://pro-api.coinmarketcap.com/v1/cryptocurrency/listings/latest?limit=200",
-				"GET https://pro-api.coinmarketcap.com/v2/cryptocurrency/quotes/latest",
-				"GET https://pro-api.coinmarketcap.com/v2/cryptocurrency/info",
-				"GET https://pro-api.coinmarketcap.com/v1/cryptocurrency/map?limit=5000",
-				"GET https://pro-api.coinmarketcap.com/v1/cryptocurrency/categories?limit=18",
-				"GET https://pro-api.coinmarketcap.com/v1/global-metrics/quotes/latest",
-				"GET https://pro-api.coinmarketcap.com/v3/fear-and-greed/latest",
-				"GET https://pro-api.coinmarketcap.com/v5/real-world-assets/assets/list?limit=50",
-				"GET https://pro-api.coinmarketcap.com/v1/key/info",
-			},
+			"cmc_live":             live,
+			"endpoints_used":       endpointsObserved,
 			"latency_ms":           ms,
 			"coins_tracked":        len(coins),
 			"categories_tracked":   len(sectors),
+			"rwa_assets_tracked":   len(rwaList),
 			"key_info":             keyInfo,
 			"global_metrics":       global,
 			"fear_and_greed":       fng,
-			"receipts":             GetCMCReceipts(),
+			"receipts":             receipts,
 			"cmc_response_preview": string(preview),
 		})
 	}))

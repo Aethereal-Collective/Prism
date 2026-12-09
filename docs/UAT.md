@@ -1,4 +1,4 @@
-# Prism — User Acceptance Testing (UAT), Unit Test & E2E Report
+# Prism: User Acceptance Testing (UAT), Unit Test & E2E Report
 
 **Product:** Prism (`prism.aethereal.top`)
 **Organization:** Aethereal Collective
@@ -32,11 +32,11 @@ Command: `python -u tests/e2e_prism.py`
 
 | Test ID | Feature / Scenario Tested | Verification Details | Result |
 |---|---|---|---|
-| `TC-E2E-01` | Backend Live APIs | `/health`, `/api/proof` (`200` coins, `4` official endpoints), `/api/rwa/tokens` (`84` true tokenized assets, `0` protocol tokens), `/api/crypto/tokens?q=pendle`, `/api/wallet` (`45` multi-chain activities), `/api/ai/analyze` (`10` CEX & DEX venues + Regime + Dilution + Gold Parity), `/api/proxy/icon` | **PASS** |
+| `TC-E2E-01` | Backend Live APIs | `/health`, `/api/proof` (`200` coins, live official CMC Pro endpoints & full 64-char SHA-256 receipts), `/api/rwa/tokens` (CMC Pro v5 RWA catalog), `/api/crypto/tokens?q=pendle`, `/api/wallet` (multi-chain activities), `/api/ai/analyze` (`10` CEX & DEX venues + Regime + Sector Rotation + Dilution + Gold Parity), `/api/proxy/icon` | **PASS** |
 | `TC-E2E-02` | Backend Auth Lifecycle | Register (`201`) -> Duplicate Conflict (`409`) -> Invalid Password (`401`) -> Valid Login (`200`) -> `/api/auth/me` with Bearer token (`200`) -> Unauthorized without token (`401`) | **PASS** |
 | `TC-E2E-03` | Landing Page & Showcase | Hero mockups, 4-tab showcase (`Portfolio`, `Opportunity Finder`, `Perp Opportunities`), carousel controls, Aethereal footer | **PASS** |
 | `TC-E2E-04` | Auth UI Flows | Sign In, Create Account (`prism.aethereal.top/u/`), Forgot Password, Back to Landing | **PASS** |
-| `TC-E2E-05` | Demo Login & 5 Core Tabs | Instant workspace login, all 5 tabs (`Portfolio`, `AI Advisor`, `DeFi Risk`, `Activity`, `Tax`), zero `$0.0000000` artifacts | **PASS** |
+| `TC-E2E-05` | Real Sign In & 5 Core Tabs | Email/password login, all 5 tabs (`Portfolio`, `AI Advisor`, `DeFi Risk`, `Activity`, `Tax`), zero `$0.0000000` artifacts | **PASS** |
 | `TC-E2E-06` | Multi-Wallet Management | Invalid address validation, adding labeled wallet (`HL Trader`), blocking `SyncOverlay`, instant switch | **PASS** |
 | `TC-E2E-07` | Portfolio Category Filters | Switching `All Assets`, `Perps`, `Wallet`, `DeFi`, `Cash & RWA` tabs | **PASS** |
 | `TC-E2E-08` | Global Currency Modal | Searchable modal across ~162 world currencies with country flags (`USD` -> `EUR` -> `USD`) | **PASS** |

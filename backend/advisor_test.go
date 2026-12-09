@@ -111,11 +111,17 @@ func TestBuildAIAdviceScoringAndMovers(t *testing.T) {
 	cache.Set("orderly_funding_map", map[string]float64{"ETH": 4.2, "BTC": 5.1}, time.Minute)
 	cache.Set("extra_perp_ETH", []VenueFundingQuote{}, time.Minute)
 	cache.Set("extra_perp_BTC", []VenueFundingQuote{}, time.Minute)
+	testCoins := []CoinMarket{
+		{ID: 1, Symbol: "BTC", Name: "Bitcoin", Rank: 1, Price: 97420.50, PercentChange24h: 1.85, Volume24h: 48200000000, MarketCap: 1928000000000, FDV: 2045830500000, LiquidityPct: 2.50, FloatPct: 94.2, Signal: "Healthy"},
+		{ID: 1027, Symbol: "ETH", Name: "Ethereum", Rank: 2, Price: 3680.20, PercentChange24h: 2.15, Volume24h: 26100000000, MarketCap: 443000000000, FDV: 443000000000, LiquidityPct: 5.89, FloatPct: 100.0, Signal: "Healthy"},
+		{ID: 24478, Symbol: "PEPE", Name: "Pepe", Rank: 21, Price: 0.0000214, PercentChange24h: -4.10, Volume24h: 2900000000, MarketCap: 9000000000, FDV: 9000000000, LiquidityPct: 32.22, FloatPct: 100.0, Signal: "Healthy"},
+		{ID: 4705, Symbol: "PAXG", Name: "PAX Gold", Rank: 112, Price: 3780.10, PercentChange24h: 0.35, Volume24h: 28000000, MarketCap: 530000000, FDV: 530000000, LiquidityPct: 5.28, FloatPct: 100.0, Signal: "Healthy"},
+	}
 	cache.Set("cmc_listings", struct {
 		Coins []CoinMarket
 		Live  bool
 		Raw   json.RawMessage
-	}{Coins: fallbackListings(), Live: true}, time.Minute)
+	}{Coins: testCoins, Live: true}, time.Minute)
 	cache.Set("cmc_global", GlobalMetrics{BTCDominance: 57.4, ETHDominance: 12.8, TotalMarketCap: 3180000000000, TotalVolume24h: 142000000000}, time.Minute)
 	cache.Set("cmc_fng", FearGreedMetric{Value: 45, Label: "Neutral", Source: "CMC Pro v3"}, time.Minute)
 	cache.Set("spot_xau_usd", 3795.15, time.Minute)
