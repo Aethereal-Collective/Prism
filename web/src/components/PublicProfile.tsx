@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { Skeleton } from "skullet/react";
 import { formatPct } from "@/lib/utils";
+import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 
 interface PublicData {
   username: string;
@@ -15,10 +16,37 @@ export function PublicProfile({ username, onBack }: { username: string; onBack: 
   const [error, setError] = useState(false);
 
   useEffect(() => {
-    fetch(`/api/u/${encodeURIComponent(username)}`)
-      .then((r) => (r.ok ? r.json() : Promise.reject()))
-      .then(setData)
-      .catch(() => setError(true));
+    let active = true;
+    async function load() {
+      if (isSupabaseConfigured && supabase) {
+        const { data: prof } = await supabase
+          .from("profiles")
+          .select("username, plan")
+          .eq("username", username)
+          .maybeSingle();
+        if (prof && active) {
+          setData({
+            username: prof.username,
+            plan: prof.plan || "free",
+            total_pnl_pct: 0,
+            holdings: []
+          });
+          return;
+        }
+      }
+      try {
+        const r = await fetch(`/api/u/${encodeURIComponent(username)}`);
+        if (!r.ok) throw new Error("not found");
+        const json = await r.json();
+        if (active) setData(json);
+      } catch {
+        if (active) setError(true);
+      }
+    }
+    load();
+    return () => {
+      active = false;
+    };
   }, [username]);
 
   return (
@@ -64,26 +92,35 @@ export function PublicProfile({ username, onBack }: { username: string; onBack: 
                 <div className="text-xs text-[#828894]">
                   Allocation &amp; Performance (Balances Hidden)
                 </div>
-                {(data?.holdings || [{ symbol: "BTC", name: "Bitcoin", pnl_pct: 18.8, weight_pct: 56 }]).map((h) => (
-                  <div
-                    key={h.symbol}
-                    className="flex items-center justify-between rounded-xl border border-white/[0.07] bg-[#15181F] px-4 py-3"
-                  >
-                    <div>
-                      <span className="font-display text-sm font-semibold">{h.symbol}</span>
-                      <span className="ml-2 font-mono text-xs text-[#828894]">
-                        {h.weight_pct.toFixed(1)}% weight
-                      </span>
-                    </div>
-                    <span
-                      className={`font-mono text-sm font-medium ${
-                        h.pnl_pct >= 0 ? "text-[#A3F7BF]" : "text-[#FF5A52]"
-                      }`}
-                    >
-                      {formatPct(h.pnl_pct)}
-                    </span>
+                {(data?.holdings || []).length === 0 ? (
+                  <div className="rounded-xl border border-white/[0.06] bg-[#15181F] px-4 py-6 text-center text-xs text-[#828894]">
+                    No public positions shared yet.
                   </div>
-                ))}
+                ) : (
+                  (data?.holdings || []).map((h) => (
+                    <div
+                      key={h.symbol}
+                      className="flex items-center justify-between rounded-xl border border-white/[0.07] bg-[#15181F] px-4 py-3"
+                    >
+                      <div>
+                        <span className="font-semibold">{h.symbol}</span>
+                        <span className="ml-2 text-xs text-[#828894]">{h.name}</span>
+                      </div>
+                      <div className="flex items-center gap-4 font-mono text-xs">
+                        <span className="text-[#828894]">{h.weight_pct}%</span>
+                        <span
+                          className={
+                            h.pnl_pct >= 0
+                              ? "font-semibold text-[#A3F7BF]"
+                              : "font-semibold text-[#FF5A52]"
+                          }
+                        >
+                          {formatPct(h.pnl_pct)}
+                        </span>
+                      </div>
+                    </div>
+                  ))
+                )}
               </div>
             </div>
           </Skeleton>

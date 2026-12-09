@@ -181,6 +181,11 @@ export function App() {
   const walletCacheRef = useRef<Record<string, WalletScanResult>>({});
   const aiCacheRef = useRef<Record<string, AIAdvisorReport>>({});
   const scanAbortRef = useRef<AbortController | null>(null);
+  const lastLoadedTokenRef = useRef<string | null>(null);
+  const [recoveryMode, setRecoveryMode] = useState(false);
+  const [newRecoveryPw, setNewRecoveryPw] = useState("");
+  const [recoveryMsg, setRecoveryMsg] = useState("");
+  const [recoverySaving, setRecoverySaving] = useState(false);
 
   async function runAIAnalysis(targetWallet?: WalletScanResult, force = false) {
     const w = targetWallet || walletData;
@@ -374,9 +379,13 @@ export function App() {
           setToken(tok);
           setUser({ id: u.id, username: uname, email: u.email || "", plan: "free" });
           setAuthChecked(true);
-          loadWorkspace(tok);
+          if (lastLoadedTokenRef.current !== tok) {
+            lastLoadedTokenRef.current = tok;
+            loadWorkspace(tok);
+          }
         } else {
           if (isSignOut) {
+            lastLoadedTokenRef.current = null;
             localStorage.removeItem("prism_token");
             setToken(null);
             setUser(null);
@@ -387,6 +396,9 @@ export function App() {
 
       supabase.auth.getSession().then(({ data }) => applySession(data.session, false));
       const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+        if (event === "PASSWORD_RECOVERY") {
+          setRecoveryMode(true);
+        }
         applySession(session, event === "SIGNED_OUT");
       });
       return () => sub.subscription.unsubscribe();
@@ -470,11 +482,10 @@ export function App() {
   }
 
   async function removeSavedWallet(address: string) {
-    setSavedWallets((prev) => {
-      const next = prev.filter((w) => w.address.toLowerCase() !== address.toLowerCase());
-      localStorage.setItem("prism_saved_wallets_v2", JSON.stringify(next));
-      return next;
-    });
+    const remaining = savedWallets.filter((w) => w.address.toLowerCase() !== address.toLowerCase());
+    setSavedWallets(remaining);
+    localStorage.setItem("prism_saved_wallets_v2", JSON.stringify(remaining));
+
     const isSupaUser = Boolean(isSupabaseConfigured && supabase && user && /^[0-9a-f-]{36}$/i.test(user.id));
     if (isSupaUser && supabase && user) {
       await supabase.from("saved_wallets").delete().eq("user_id", user.id).eq("address", address);
@@ -483,6 +494,20 @@ export function App() {
         method: "DELETE",
         headers: { Authorization: `Bearer ${token}` }
       });
+    }
+
+    const activeAddr = (walletInput || walletData?.address || "").toLowerCase();
+    if (activeAddr === address.toLowerCase() || remaining.length === 0) {
+      if (remaining.length > 0 && token) {
+        await scanWallet(remaining[0].address, token);
+      } else {
+        localStorage.removeItem("prism_active_wallet");
+        setWalletInput("");
+        setWalletData(null);
+        setAiReport(null);
+        setBundleMode(false);
+        setScanning(false);
+      }
     }
   }
 
@@ -838,15 +863,13 @@ export function App() {
                         {w.address.slice(0, 4)}..{w.address.slice(-4)}
                       </span>
                     </button>
-                    {savedWallets.length > 1 && (
-                      <button
-                        onClick={() => removeSavedWallet(w.address)}
-                        title="Remove saved address"
-                        className="shrink-0 opacity-0 group-hover:opacity-100 text-[#7C828D] hover:text-[#FF5A52] cursor-pointer"
-                      >
-                        <Trash2 className="h-3 w-3" />
-                      </button>
-                    )}
+                    <button
+                      onClick={() => removeSavedWallet(w.address)}
+                      title="Remove saved address"
+                      className="shrink-0 opacity-0 group-hover:opacity-100 text-[#7C828D] hover:text-[#FF5A52] cursor-pointer"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </button>
                   </div>
                 );
               })}
@@ -1068,6 +1091,40 @@ export function App() {
                   </button>
                 </div>
               </form>
+
+              {manualAssets.length > 0 && (
+                <div className="space-y-2.5 rounded-2xl border border-white/[0.08] bg-[#14171E] p-5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold text-[#F2F2EF]">Tracked Off-Chain &amp; Manual Assets</span>
+                    <span className="font-mono text-[#A3F7BF]">{formatMoney(offchainUSD, currency)}</span>
+                  </div>
+                  <div className="divide-y divide-white/[0.06]">
+                    {manualAssets.map((a) => (
+                      <div key={a.id} className="flex items-center justify-between py-2.5 text-xs">
+                        <div>
+                          <div className="font-medium text-[#F2F2EF]">{a.label}</div>
+                          <div className="font-mono text-[11px] text-[#828894]">
+                            {a.amount.toLocaleString()} {a.unit || a.symbol}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-3">
+                          <span className="font-mono font-semibold text-[#F2F2EF]">
+                            {formatMoney(evaluateManualAssetUSD(a), currency)}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveManualAsset(a.id)}
+                            aria-label={`Remove ${a.label}`}
+                            className="text-[#7C828D] hover:text-[#FF5A52] cursor-pointer"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
           {section === "overview" && walletData && (
@@ -1919,6 +1976,66 @@ export function App() {
       />
 
       <CMCProofModal open={proofOpen} onClose={() => setProofOpen(false)} />
+
+      {recoveryMode && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md">
+          <div className="w-full max-w-sm space-y-4 rounded-3xl border border-white/10 bg-[#12151B] p-6 shadow-2xl">
+            <div>
+              <h3 className="font-display text-lg font-semibold text-[#F2F2EF]">Set new password</h3>
+              <p className="mt-1 text-xs text-[#828894]">
+                Enter a new password for your Prism account.
+              </p>
+            </div>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (newRecoveryPw.length < 6 || !supabase) return;
+                setRecoverySaving(true);
+                setRecoveryMsg("");
+                try {
+                  const { error: uErr } = await supabase.auth.updateUser({ password: newRecoveryPw });
+                  if (uErr) {
+                    setRecoveryMsg(uErr.message);
+                  } else {
+                    setRecoveryMode(false);
+                    setNewRecoveryPw("");
+                  }
+                } finally {
+                  setRecoverySaving(false);
+                }
+              }}
+              className="space-y-3"
+            >
+              <input
+                type="password"
+                required
+                minLength={6}
+                value={newRecoveryPw}
+                onChange={(e) => setNewRecoveryPw(e.target.value)}
+                placeholder="New password (min 6 characters)"
+                className="h-10 w-full rounded-xl border border-white/10 bg-[#0E1013] px-3.5 text-sm text-[#F2F2EF] focus:border-[#A3F7BF]/50 focus:outline-none"
+              />
+              {recoveryMsg && <div className="text-xs text-[#FF5A52]">{recoveryMsg}</div>}
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setRecoveryMode(false)}
+                  className="rounded-full border border-white/10 px-4 py-2 text-xs text-[#828894] hover:text-[#F2F2EF] cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={recoverySaving}
+                  className="rounded-full bg-[#A3F7BF] px-5 py-2 text-xs font-semibold text-[#0B0E11] hover:bg-[#8deea9] disabled:opacity-50 cursor-pointer"
+                >
+                  {recoverySaving ? "Saving..." : "Update Password"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       <SyncOverlay open={scanning} label={syncLabel} />
     </div>
