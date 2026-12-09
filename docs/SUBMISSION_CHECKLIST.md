@@ -20,7 +20,7 @@
   5. `GET /v1/cryptocurrency/categories?limit=18`
   6. `GET /v1/global-metrics/quotes/latest`
   7. `GET /v3/fear-and-greed/latest`
-  8. `GET /v5/real-world-assets/assets/list?limit=50`
+  8. `GET /v5/real-world-assets/assets/list?limit=100`
   9. `GET /v1/key/info`
 - [x] **Visible Evidence of Real API Calls (Code + Response):** Included in `README.md`, live endpoint `GET /api/proof`, and in-app **API Proof** modal with HTTP status, latency, and SHA-256 payload hashes
 - [x] **CoinMarketCap API Developer Feedback Note:** Included in `README.md`

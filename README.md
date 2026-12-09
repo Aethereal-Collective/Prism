@@ -37,7 +37,7 @@ Prism uses the **CoinMarketCap Pro API** (`pro-api.coinmarketcap.com`, authentic
 | `GET /v1/cryptocurrency/categories?limit=18` | Live Sector Rotation metrics (24h market cap change &amp; token counts) in AI Advisor | [`backend/clients.go`](./backend/clients.go) |
 | `GET /v1/global-metrics/quotes/latest` | Live BTC Dominance, ETH Dominance, Total Market Cap, and 24h Global Volume for Market Regime Alignment | [`backend/clients.go`](./backend/clients.go) |
 | `GET /v3/fear-and-greed/latest` | Live CMC Fear &amp; Greed Index paired against user perp leverage &amp; DeFi debt risk | [`backend/clients.go`](./backend/clients.go) |
-| `GET /v5/real-world-assets/assets/list?limit=50` | Official CMC v5 Real-World Assets catalog (tokenized commodities, equities, ETFs, treasuries) in Add Asset RWA tab | [`backend/clients.go`](./backend/clients.go) |
+| `GET /v5/real-world-assets/assets/list?limit=100` | Official CMC v5 Real-World Assets catalog (tokenized commodities, equities, ETFs, treasuries) in Add Asset RWA tab | [`backend/clients.go`](./backend/clients.go) |
 | `GET /v1/key/info` | Live API plan quota &amp; credit verification inside the in-app **API Proof** modal | [`backend/clients.go`](./backend/clients.go) |
 
 ### Verifiable Live API Call Proof
@@ -45,7 +45,8 @@ Prism uses the **CoinMarketCap Pro API** (`pro-api.coinmarketcap.com`, authentic
 Every CoinMarketCap call is recorded in-memory with HTTP status, latency (ms), UTC timestamp, and a **SHA-256 payload digest**, inspectable directly inside the app via the **API Proof** button in the top header or via `GET /api/proof`:
 
 ```bash
-curl -s http://localhost:8080/api/proof | jq '{cmc_live, coins_tracked, endpoints_used, global_metrics, fear_and_greed, receipts}'
+# Live deployment or local verification
+curl -s https://prism.aethereal.top/api/proof | jq '{cmc_live, coins_tracked, rwa_assets_tracked, endpoints_used, key_info, receipts}'
 ```
 
 Example code path (`backend/clients.go`):
@@ -104,7 +105,7 @@ Example verified `/api/proof` JSON response (populated strictly from live `pro-a
 
 ### 1. All-in-One Multi-Chain &amp; Off-Chain Asset Dashboard
 - **7 Chains in One View:** Concurrent on-chain scanning across **Ethereum, Arbitrum, Base, Optimism, Polygon, BNB Chain, and Solana** (native balances, ERC-20/SPL tokens, on-chain RWA `XAUT`/`PAXG`, Aave V3 lending, Hyperliquid L1 perps, and Polymarket positions).
-- **4-Tab Manual Asset Tracker:** Track **Crypto** (5,000+ CMC coins with debounced server-side search), **Tokenized RWA** (84 asset-backed gold, silver, stock, ETF &amp; treasury tokens), **Cash / Fiat** (~162 world currencies with country flags &amp; live FX), and **Physical Gold &amp; Silver** (`g` / `oz` with live bullion spot prices) with automatic duplicate merging.
+- **4-Tab Manual Asset Tracker:** Track **Crypto** (5,000+ CMC coins via official Pro `/v1/cryptocurrency/map` + batch `/v2/cryptocurrency/quotes/latest`), **Tokenized RWA** (100 official CMC Pro v5 RWA assets covering gold, silver, equities, ETFs &amp; treasuries), **Cash / Fiat** (~162 world currencies with country flags &amp; live FX), and **Physical Gold &amp; Silver** (`g` / `oz` with live bullion spot prices) with automatic duplicate merging.
 - **Multi-Wallet Bundle &amp; Instant Switching:** Save labeled EVM &amp; Solana wallets, aggregate them with **All Wallets**, and enjoy a smooth **Sync Overlay with Tip of the Day**.
 - **~162 Global Display Currencies:** Searchable currency modal with country flags and live FX conversion.
 - **DeBank-Style Multi-Chain Activity:** Unified history across Ethereum, Arbitrum, Base, Optimism, Polygon, Solana, and Hyperliquid L1 (ERC-20 transfers, perp fills + realized PnL, deposits/withdrawals) with chain filters, category filters, search, and block explorer links.
@@ -115,8 +116,8 @@ Example verified `/api/proof` JSON response (populated strictly from live `pro-a
 </p>
 
 - **Strict Portfolio-Only AI Advisor:** Context is strictly locked to the user's actual held spot tokens, open perp positions, DeFi positions, and manual Cash/Metals/RWA.
-- **CMC Market Regime &amp; Portfolio Alignment:** Compares live CMC Fear &amp; Greed, BTC/ETH Dominance, and Global Market Cap against your leverage and debt exposure.
-- **CMC Liquidity &amp; Dilution Audit:** Flags held tokens with low circulating float (`< 35%`, high unlock/dilution risk) or thin 24h Volume/MCap liquidity (`< 1.5%`).
+- **CMC Market Regime &amp; Sector Rotation:** Compares live CMC Fear &amp; Greed, BTC/ETH Dominance, Global Market Cap, and 24h CMC Categories sector rotation against your leverage and debt exposure.
+- **CMC Liquidity, Dilution &amp; Maturity Audit:** Flags held tokens with low circulating float (`< 35%`, high unlock/dilution risk) or thin 24h Volume/MCap liquidity (`< 1.5%`), enriched with launch dates from `/v2/cryptocurrency/info`.
 - **Tokenized Gold vs. Physical Spot Parity:** Live premium/discount spread comparing `XAUT` and `PAXG` prices against physical spot Gold (`XAU`).
 - **DeFi Liquidation Simulator &amp; Approval Audit:** Simulate `-10%` to `-70%` collateral drops on Aave V3 positions (with live pool APYs) and flag unlimited ERC-20 approvals.
 - **Global Tax Center:** Multi-jurisdiction crypto tax reporting with selectable **FIFO / LIFO / AVG** cost-basis accounting, realized/unrealized PnL, DeFi income summary, **Tax-Loss Harvesting** candidates, and one-click **CSV / JSON** exports.
@@ -157,8 +158,13 @@ prism/
 ├── tests/
 │   └── e2e_prism.py      # Automated 17-case Playwright E2E test suite
 ├── docs/
+│   ├── PRD.md            # Product Requirements Document
+│   ├── SPEC.md           # Technical & API Specification
+│   ├── ADR.md            # Architecture Decision Records
+│   ├── DESIGN.md         # Visual Identity & UI System
 │   ├── UAT.md            # User Acceptance Testing report (25/25 PASS)
 │   └── SUBMISSION_CHECKLIST.md  # DoraHacks & X (#BuildwithCMC) submission guide
+├── vercel.json           # Vercel Multi-Service deployment config (Go + Vite)
 └── LICENSE               # MIT License
 ```
 
@@ -182,11 +188,12 @@ npm install
 npm run dev
 ```
 
-### 3. Production Build
+### 3. Production Build &amp; Vercel Deployment
 ```powershell
 cd web
 npm run build
 ```
+Prism ships with a root [`vercel.json`](./vercel.json) configured for **Vercel Services** (`backend` Go entrypoint `main.go` routed on `/api/*` &amp; `/health`, `web` Vite frontend routed on `/*`). Set `CMC_API_KEY`, `VITE_SUPABASE_URL`, and `VITE_SUPABASE_ANON_KEY` in Vercel Environment Variables and deploy.
 
 ---
 

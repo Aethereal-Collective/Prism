@@ -1,55 +1,31 @@
-# Technical Specification (SPEC): Catalyst Radar
+# Prism: Technical & API Specification
 
 ## 1. System Architecture
-```
-[ PWA (React + Vite + shadcn/ui) ] <---> [ Golang API Server (:8080) ] <---> [ Polymarket Gamma API ]
-[ Chrome Extension (MV3)         ] <--->                                 <---> [ CoinMarketCap Pro API ]
-                                                                         <---> [ CMC Official MCP ]
-                                                                         <---> [ Telegram Bot API ]
-```
+- **Backend (`backend/`):** Go 1.22+ standard `net/http` server (`main.go`, `clients.go`, `advisor.go`, `defi.go`), listening on `PORT` (default `:8080`). Uses in-memory TTL caching (`TTLCache`) to protect API rate limits and `/tmp/prism-data` automatically on Vercel serverless environments.
+- **Frontend (`web/`):** React + TypeScript + Vite + Tailwind CSS v4 + Framer Motion PWA. All API calls route via relative `/api/*` paths.
+- **Deployment (`vercel.json`):** Vercel Multi-Service config mapping `backend` (`framework: "go"`, `entrypoint: "main.go"`) to `/api/(.*)` and `/health`, and `web` (`framework: "vite"`) to `/(.*)`.
 
-## 2. Backend (Golang 1.26)
-- **Module:** `github.com/aethereal/catalyst-radar-backend`
-- **Port:** `8080` (configurable via `PORT` env var)
-- **CORS:** Enabled for PWA dev/prod origins and `chrome-extension://*`.
-- **Caching:** In-memory TTL cache (default 60s for quotes/events, 5m for metadata/categories) to protect CMC Startup-tier credits.
+## 2. Official CoinMarketCap Pro API Endpoints (9 Active)
+All CoinMarketCap requests authenticate strictly via `X-CMC_PRO_API_KEY` from environment variables against `https://pro-api.coinmarketcap.com` with zero unofficial fallbacks. Every live call records a full 64-character SHA-256 payload digest.
 
-### 2.1 REST API Endpoints
-- `GET /health` -> Service health, cache stats, and CMC key configuration status (boolean only, never exposes key).
-- `GET /api/catalysts?category=all` -> Aggregated list of Polymarket events paired with CMC quotes, Priced-In Gap score, and status (`Lagging`, `Overextended`, `Aligned`).
-- `GET /api/catalysts/:id` -> Detailed catalyst view including affected CMC basket, liquidity ratio (`volume_24h / market_cap`), and raw API proof metadata.
-- `GET /api/proof?symbol=BTC` -> Returns exact CMC and Polymarket endpoint URLs, latency, and sanitized JSON response snippets for judge/user verification.
-- `POST /api/brief` -> Queries CMC Official MCP (`https://mcp.coinmarketcap.com/mcp`) or synthesizes Fear & Greed, momentum, and regime context into 3 concise bullets.
-- `GET /api/paper-trades` & `POST /api/paper-trades` -> Stores and evaluates virtual catalyst trades against live CMC quotes.
-- `GET /api/alerts` & `POST /api/alerts` -> Manages Telegram/Webhook alert rules; background ticker checks thresholds every 60s.
+| # | Endpoint | Cache TTL | Role |
+|---|---|---|---|
+| 1 | `GET /v1/cryptocurrency/listings/latest?limit=200&convert=USD` | 60s | Spot prices, 24h delta, float/FDV dilution, 24h Vol/MCap liquidity |
+| 2 | `GET /v2/cryptocurrency/quotes/latest` | 2m | Long-tail symbol quotes & batched ID hydration for Crypto search |
+| 3 | `GET /v2/cryptocurrency/info` | 6h | Token launch dates & official websites for Dilution Audit |
+| 4 | `GET /v1/cryptocurrency/map?listing_status=active&limit=5000` | 60m | 5,000+ active crypto search index (0 credits) |
+| 5 | `GET /v1/cryptocurrency/categories?limit=18` | 15m | Sector Rotation 24h market cap delta |
+| 6 | `GET /v1/global-metrics/quotes/latest` | 90s | BTC/ETH Dominance, Global Market Cap & 24h Volume |
+| 7 | `GET /v3/fear-and-greed/latest` | 5m | Market Regime Alignment vs user perp leverage |
+| 8 | `GET /v5/real-world-assets/assets/list?limit=100` | 15m | Tokenized RWA catalog (gold, equities, ETFs, treasuries) |
+| 9 | `GET /v1/key/info` | 5m | Live monthly credit quota verification in `/api/proof` |
 
-### 2.2 External Integrations
-1. **Polymarket Gamma API (No Key Required):**
-   - `GET https://gamma-api.polymarket.com/events?active=true&closed=false&order=volume24hr&ascending=false&limit=30`
-2. **CoinMarketCap Pro API (`X-CMC_PRO_API_KEY`):**
-   - `GET https://pro-api.coinmarketcap.com/v2/cryptocurrency/quotes/latest`
-   - `GET https://pro-api.coinmarketcap.com/v2/cryptocurrency/info`
-   - `GET https://pro-api.coinmarketcap.com/v1/global-metrics/quotes/latest`
-   - `GET https://pro-api.coinmarketcap.com/v1/cryptocurrency/categories`
-3. **CoinMarketCap Official MCP (`X-CMC-MCP-API-KEY`):**
-   - `POST https://mcp.coinmarketcap.com/mcp`
-
-### 2.3 Priced-In Gap Formula
-- `oddsShift24h` = Polymarket `oneDayPriceChange * 100` (in percentage points)
-- `priceShift24h` = CMC `percent_change_24h`
-- `gapScore = oddsShift24h - priceShift24h`
-  - If `oddsShift24h >= 5` and `priceShift24h <= 2` -> `Lagging`
-  - If `priceShift24h >= 8` and `oddsShift24h <= 1` -> `Overextended`
-  - Otherwise -> `Aligned`
-
-## 3. Frontend (React + Vite + TypeScript + PWA)
-- **UI:** Tailwind CSS + shadcn/ui primitives (clean obsidian/slate aesthetic, high-contrast typography).
-- **Motion:**
-  - **Framer Motion:** Drawer slide-overs, filter pill layout transitions (`layoutId`), list mount choreography (`AnimatePresence`).
-  - **GSAP:** Smooth numeric counters, chart reveal timelines, and subtle hover micro-interactions.
-- **PWA:** `vite-plugin-pwa` with Web App Manifest, installable icons, and offline app-shell caching.
-
-## 4. Chrome Extension (Manifest V3)
-- `manifest.json`: `permissions: ["activeTab", "storage"]`, host permissions for `x.com`, `twitter.com`, and backend API.
-- `content.js`: Lightweight observer scanning visible text for `$BTC`, `$ETH`, `$SOL`, `Fed`, `ETF` and rendering a subtle non-intrusive pill.
-- `popup.html` / `popup.js`: 320px clean popup fetching `/api/catalysts` from the Golang backend.
+## 3. Prism HTTP API Surface
+- `GET /health` -> Service health and `cmc_configured` flag
+- `GET /api/proof` -> Dynamic live CoinMarketCap Pro receipts (HTTP status, latency, full 64-char SHA-256 hash, `key_info`, raw preview)
+- `GET /api/wallet?address=...` -> 7-chain spot, DeFi, Hyperliquid perps, Polymarket, and multi-chain activity
+- `POST /api/ai/analyze` -> Portfolio-scoped AI Health Score, Market Regime, Sector Rotation, Dilution Audit, Gold Parity, Idle Yield, and 10-venue Perp Matrix
+- `GET /api/rwa/tokens` -> Official CMC Pro v5 RWA catalog
+- `GET /api/crypto/tokens?q=...` -> Server-side debounced search across 5,000+ CMC coins
+- `GET /api/proxy/icon?url=...` -> Allowlisted CORS-safe token/chain icon proxy for PNG Flex Cards
+- `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/auth/me` -> Account auth & wallet persistence

@@ -1,31 +1,17 @@
-# Architecture Decision Records (ADR): Catalyst Radar
+# Prism: Architecture Decision Records (ADR)
 
-## ADR-001: Golang for Backend API & Aggregator
-- **Status:** Accepted
-- **Context:** We need a fast, low-overhead backend to aggregate Polymarket Gamma API, CoinMarketCap Pro API, CMC MCP, and run background alert workers while keeping API keys strictly server-side.
-- **Decision:** Use Golang (`go1.26`) with standard `net/http` (enhanced Go 1.22+ pattern routing) and minimal dependencies.
-- **Consequences:** Single binary deployment, fast concurrent API fetching via goroutines, zero Node.js dependency bloat on the server.
+## ADR-001: Pure Official CoinMarketCap Pro API with Zero Unofficial Fallbacks
+- **Decision:** Route all CoinMarketCap data exclusively through official `https://pro-api.coinmarketcap.com` endpoints (`v1`, `v2`, `v3`, `v5`) authenticated via `X-CMC_PRO_API_KEY`, removing all unofficial `data-api/v3` scraping and third-party sentiment fallbacks.
+- **Rationale:** Guarantees schema fidelity, transparent credit accounting, and verifiable 64-character SHA-256 call receipts at `GET /api/proof`.
 
-## ADR-002: React + Vite + shadcn/ui + Tailwind + PWA for Web Client
-- **Status:** Accepted
-- **Context:** The user requested a clean UX Progressive Web App (PWA) using React, shadcn/ui, and Tailwind CSS, paired with a Golang backend.
-- **Decision:** Use Vite + React + TypeScript + `vite-plugin-pwa` + Tailwind CSS + shadcn/ui components.
-- **Consequences:** Instant HMR, full control over PWA service worker and manifest, and clean separation from the Go API server.
+## ADR-002: Go Single-Binary Backend + Concurrent Multi-Chain Fan-Out
+- **Decision:** Build the API server in Go using `sync.WaitGroup` goroutines and `TTLCache`.
+- **Rationale:** Scanning 7 blockchains, 10 perpetual venues, DeFiLlama pools, and CMC Pro endpoints concurrently completes within a few seconds while keeping memory footprint minimal and compatible with Vercel Go Services.
 
-## ADR-003: GSAP + Framer Motion for Clean Choreography
-- **Status:** Accepted
-- **Context:** The product requires smooth, calm transitions and micro-interactions without jarring layout jumps or AI-slop animations.
-- **Decision:** Use Framer Motion for React layout/drawer/filter transitions (`AnimatePresence`, `layoutId`) and GSAP for numeric count-ups and chart entrance timelines.
-- **Consequences:** Crisp, predictable 60fps UI transitions that respect `prefers-reduced-motion`.
+## ADR-003: Vercel Multi-Service Deployment (`vercel.json`)
+- **Decision:** Deploy `backend` (Go `main.go`) and `web` (Vite React SPA) as a unified Vercel Services project under a single origin (`/api/*` -> `backend`, `/*` -> `web`), storing ephemeral local state in `os.TempDir()` when `VERCEL` env is present.
+- **Rationale:** Eliminates cross-origin cookie/CORS friction and allows zero-config production deployment directly from GitHub.
 
-## ADR-004: Server-Side TTL Caching + API Proof Endpoint
-- **Status:** Accepted
-- **Context:** CoinMarketCap Startup-tier has monthly credit limits, and hackathon judges require visible evidence of real API calls (code + response).
-- **Decision:** Cache CMC responses in-memory for 60s on the Go backend and expose `/api/proof` returning sanitized endpoint URLs and live JSON payloads.
-- **Consequences:** Protects API credits during demos/traffic spikes while providing 100% transparency.
-
-## ADR-005: Chrome Extension Manifest V3 Sharing Backend API
-- **Status:** Accepted
-- **Context:** Users need daily utility on X/Twitter and news sites without configuring separate API keys in the browser.
-- **Decision:** Build a lightweight MV3 extension (`extension/`) that talks to the same Go backend API.
-- **Consequences:** Zero API key exposure in the extension and consistent data across PWA and browser extension.
+## ADR-004: Strict Portfolio-Scoped AI Intelligence
+- **Decision:** Lock AI Advisor recommendations, dilution audits, and perpetual venue benchmarks strictly to positions held in the user's wallet or manual off-chain holdings.
+- **Rationale:** Prevents generic or fabricated benchmarks and keeps every dollar-impact recommendation verifiable against the user's real balances.

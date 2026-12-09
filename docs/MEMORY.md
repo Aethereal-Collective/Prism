@@ -1,30 +1,8 @@
-# Project Memory: Catalyst Radar
+# Prism: Engineering Notes & Project Memory
 
-## Core Context
-- **Project:** Catalyst Radar (Hackathon: Build with CMC: API Hackathon Round 2)
-- **Track:** Markets and Trading Tools
-- **Submission Deadline:** Wed 9 Dec 2026, 23:59 UTC (Dec 10, 07:00 UTC+7)
-- **Workspace Root:** `d:\Project\aethereal\reality-check`
-
-## Stack & Environment
-- **Go:** `go1.26.6 windows/amd64`
-- **Node:** `v24.12.0` (Note: PowerShell execution policy blocks `npm.ps1`; always use `npm.cmd` and `npx.cmd`)
-- **Backend:** `d:\Project\aethereal\reality-check\backend` (Go REST API on `:8080`)
-- **Web (PWA):** `d:\Project\aethereal\reality-check\web` (React + Vite + TS + Tailwind + shadcn/ui + GSAP + Framer Motion + PWA)
-- **Extension:** `d:\Project\aethereal\reality-check\extension` (Chrome Extension Manifest V3)
-
-## Key Product Decisions
-- **Core Concept:** Pair live **Polymarket Gamma API** event probabilities with **CoinMarketCap Pro API & Official MCP** prices/sectors to detect **Priced-In Gaps** (`Lagging`, `Overextended`, `Aligned`).
-- **Add-Ons:** 1-click Catalyst Paper Trade, Shareable Alpha/Flex Card (PNG), Telegram/Webhook Alerts, "Brief Me" CMC MCP summary, and API Proof Drawer.
-- **Security:** Never commit `.env` or `CMC_API_KEY` to GitHub. Always use `.env.example`.
-
-## Reference Repos Requested by User
-- `kaankiziltug/logo-design-skill`
-- `VoltAgent/awesome-design-md`
-- `GoogleChrome/modern-web-guidance` (already installed)
-- `multica-ai/andrej-karpathy-skills`
-- `pbakaus/impeccable`
-- `usestrix/strix`
-- `emilkowalski/skills`
-- `Nutlope/hallmark`
-- `lochie/skullet`
+- **Repository:** `https://github.com/Aethereal-Collective/Prism`
+- **Hackathon:** Build with CMC: API Hackathon (Plushie) on DoraHacks, Track: `Markets and Trading Tools`
+- **CMC Pro API Integration:** 9 official `pro-api.coinmarketcap.com` endpoints (`listings/latest`, `quotes/latest`, `info`, `map`, `categories`, `global-metrics/quotes/latest`, `fear-and-greed/latest`, `v5/real-world-assets/assets/list`, `key/info`), zero unofficial fallbacks, full 64-character SHA-256 receipts in `GET /api/proof`.
+- **Verification:** Go unit tests (`8/8 PASS` in `backend/advisor_test.go`), Playwright E2E (`17/17 PASS` in `tests/e2e_prism.py`), Vite production build (`0` errors).
+- **Deployment:** Configured via root `vercel.json` using Vercel Multi-Service (`backend` Go `main.go` + `web` Vite). Requires `CMC_API_KEY`, `VITE_SUPABASE_URL`, and `VITE_SUPABASE_ANON_KEY` in Vercel Environment Variables.
+- **Security Hygiene:** `.env` files, compiled binaries, and large local demo media (`*.mp4`, `*.mp3`) are strictly gitignored. Never commit API keys.

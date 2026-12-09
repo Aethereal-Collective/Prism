@@ -1,42 +1,34 @@
-# Product Requirements Document (PRD): Catalyst Radar
+# Prism: Product Requirements Document (PRD)
 
-## 1. Overview
-**Catalyst Radar** is an event-driven crypto market intelligence product combining real-money prediction market probabilities (**Polymarket**) with live crypto prices, sector liquidity, and market sentiment (**CoinMarketCap Pro API & Official MCP**).
+**Product:** Prism (`prism.aethereal.top`)
+**Organization:** Aethereal Collective
+**Track:** Markets and Trading Tools (Build with CMC: API Hackathon)
 
-- **Hackathon Track:** Markets and Trading Tools
-- **Surfaces:** Progressive Web App (PWA) + Chrome Extension (Manifest V3) + Golang API Backend
-- **Design Philosophy:** Clean, zero-noise, progressive disclosure UX with smooth GSAP and Framer Motion choreography.
+## 1. Problem Statement
+Crypto traders and multi-asset investors fragment their portfolio across EVM wallets, Solana wallets, perpetual futures venues, DeFi lending protocols, tokenized RWAs, physical bullion, and fiat cash. Existing trackers either show raw balances without actionable risk context or rely on fragmented, inconsistent price feeds.
 
-## 2. Problem Statement
-Crypto markets move on catalysts (Fed rate decisions, ETF approvals, regulatory shifts, price milestones). Currently, traders must manually check Polymarket for event odds and switch to CoinMarketCap or exchanges to check whether related assets have already priced in the move. There is no unified tool that measures **Odds vs Price Divergence** in real time.
+## 2. Solution
+**Prism** is an all-in-one asset dashboard, AI portfolio intelligence engine, and opportunity finder powered by **9 official CoinMarketCap Pro API endpoints**.
 
-## 3. Target Users
-1. **Event-Driven Crypto Traders:** Looking for lagging assets when catalyst probabilities spike on Polymarket.
-2. **Active CT (Crypto Twitter) Readers:** Wanting instant catalyst odds and live CMC price context while reading posts or news.
-3. **Analysts & Community Creators:** Needing clean, verifiable catalyst cards and paper-trade receipts to share.
-
-## 4. Core Features
-### 4.1 Catalyst & Odds Feed (PWA Home)
-- Displays active high-volume Polymarket crypto and macro events paired with linked CoinMarketCap assets.
-- Computes a **Priced-In Gap** status (`Lagging`, `Overextended`, or `Aligned`) by comparing 24h odds shift against 24h/7d asset return.
-- Category filters: `All`, `Macro & Fed`, `Crypto Targets`, `ETF & Policy`, `Divergence Alerts`.
-
-### 4.2 Catalyst Detail Drawer (Progressive Disclosure)
-- **Odds vs Price Divergence Chart:** 2-series comparison chart.
-- **Affected Sector Basket:** Linked CMC tokens with live price, 24h/7d change, and Volume/Market Cap liquidity ratio.
-- **Verify API Proof:** Transparent inspector showing the exact Polymarket and CMC API endpoints and live JSON payloads.
-
-## 5. Add-On Features
-1. **Catalyst Paper Trade ("Track This Call"):** 1-click virtual entry capturing the exact CMC price and Polymarket odds at entry time, tracking live virtual PnL.
-2. **1-Click Shareable Alpha / Flex Card:** Clean PNG card export for X/Telegram showing the catalyst odds, CMC asset price, and paper PnL.
-3. **Telegram / Webhook Catalyst Alert:** Automated alerts when event odds cross a user threshold or diverge >12% from CMC asset price.
-4. **"Brief Me" Context Check (CMC Official MCP):** 3-bullet summary combining Fear & Greed Index, RSI/momentum, and latest news.
-
-## 6. Chrome Extension (Manifest V3)
-- **Inline Context Chip:** Subtle non-intrusive chip on X/Twitter and crypto news sites when `$BTC`, `$SOL`, `$ETH`, `Fed`, or `ETF` appears.
-- **320px Clean Popup:** Top 5 24h Polymarket odds movers paired with linked CMC live prices and quick link to the PWA.
-
-## 7. Non-Goals & Constraints
-- No cluttered multi-panel dashboard on the landing view.
-- Never expose `CMC_API_KEY` in frontend bundles, GitHub, or the Chrome Extension.
-- All external API calls are proxied and cached by the Golang backend.
+## 3. Core Capabilities
+1. **Unified Multi-Chain & Off-Chain Net Worth:**
+   - Concurrent 7-chain wallet scanner (Ethereum, Arbitrum, Base, Optimism, Polygon, BNB Chain, Solana) plus Hyperliquid L1 perpetuals, Aave V3 lending, and Polymarket positions.
+   - Multi-wallet saving, labeling, and **All Wallets** bundle aggregation with a progressive **Sync Overlay**.
+   - 4-tab **Add Asset** modal: **Crypto** (5,000+ CMC coins), **Tokenized RWA** (100 official CMC Pro v5 RWA assets), **Cash** (~162 global currencies with thousand-separator formatting), and **Physical Metals** (Gold/Silver `g`/`oz` live spot pricing) with automatic duplicate merging.
+   - Global display currency switcher (~162 currencies with country flags and live FX rates).
+2. **CoinMarketCap AI Portfolio Intelligence:**
+   - Strictly scoped to assets held by the user (spot, perps, DeFi, cash/metals/RWA).
+   - **Market Regime & Portfolio Alignment** (CMC Fear & Greed v3 + Global Metrics BTC/ETH Dominance vs user leverage).
+   - **Sector Rotation** (CMC Categories 24h market cap change & token counts).
+   - **Liquidity, Dilution & Maturity Audit** (CMC float %, FDV ratio, 24h Volume/MCap, and launch year from `/v2/cryptocurrency/info`).
+   - **Tokenized Gold Parity** (`XAUT` / `PAXG` spread vs physical spot Gold `XAU`).
+   - **10-Venue CEX & DEX Perpetual Funding Matrix** (Hyperliquid, dYdX v4, Orderly, Paradex, Binance, Bybit, OKX, Bitget, Gate.io, MEXC).
+   - **Idle Yield Discovery** (audited pools with TVL > $5M).
+3. **DeFi Risk, Activity, Global Tax Center & Verifiable Proof:**
+   - **DeFi Risk:** Token approval security audit + interactive Collateral Price Drop Simulator (`-10%` to `-70%`).
+   - **Multi-Chain Activity:** Unified EVM, Solana, and Hyperliquid L1 history with chain/category filters, search, and block explorer links.
+   - **Global Tax Center:** Multi-jurisdiction tax presets, `FIFO`/`LIFO`/`AVG` cost basis, Tax-Loss Harvesting detection, and CSV/JSON export.
+   - **Verifiable CMC API Proof:** In-app modal and `GET /api/proof` returning live HTTP status, latency, quota info, and full 64-char SHA-256 payload hashes.
+4. **Portfolio Flex Cards & Auth:**
+   - Real email/password authentication (Create Account, Sign In, Sign Out) and public profile URLs (`prism.aethereal.top/u/<handle>`).
+   - `1200x675` HD PNG Portfolio Flex Card generator (`Obsidian`, `Carbon`, `Receipt` themes + `Hide $` privacy mode).
