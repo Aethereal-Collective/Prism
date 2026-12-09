@@ -12,9 +12,9 @@ export default defineConfig({
       registerType: "autoUpdate",
       includeAssets: ["icon.svg"],
       manifest: {
-        name: "Catalyst Radar",
-        short_name: "Catalyst",
-        description: "Polymarket Odds vs CoinMarketCap Live Market Intelligence",
+        name: "Prism",
+        short_name: "Prism",
+        description: "All-in-One Multi-Chain Asset Dashboard & CoinMarketCap AI Portfolio Intelligence",
         theme_color: "#0E1013",
         background_color: "#0E1013",
         display: "standalone",

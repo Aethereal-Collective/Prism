@@ -248,7 +248,11 @@ func main() {
 		port = "8080"
 	}
 
-	state := NewAppState("data")
+	dataDir := "data"
+	if os.Getenv("VERCEL") != "" {
+		dataDir = filepath.Join(os.TempDir(), "prism-data")
+	}
+	state := NewAppState(dataDir)
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("GET /health", withCORS(func(w http.ResponseWriter, r *http.Request) {
