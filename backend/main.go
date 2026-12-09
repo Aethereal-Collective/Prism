@@ -87,25 +87,6 @@ func NewAppState(dataDir string) *AppState {
 	s.loadJSON("holdings.json", &s.holdings)
 	s.loadJSON("alerts.json", &s.alerts)
 	s.loadJSON("wallets.json", &s.savedWallets)
-
-	if len(s.users) == 0 {
-		demoUser := User{
-			ID:           "u_demo",
-			Username:     "reza",
-			Email:        "reza@prism.markets",
-			PasswordHash: hashPassword("prism123"),
-			Plan:         "Pro",
-			CreatedAt:    time.Now().UTC().Format(time.RFC3339),
-		}
-		s.users = []User{demoUser}
-		s.holdings = []Holding{
-			{ID: "h_1", UserID: "u_demo", Symbol: "BTC", Name: "Bitcoin", Amount: 0.15, BuyPrice: 82000},
-			{ID: "h_2", UserID: "u_demo", Symbol: "SOL", Name: "Solana", Amount: 25, BuyPrice: 185},
-			{ID: "h_3", UserID: "u_demo", Symbol: "ETH", Name: "Ethereum", Amount: 1.5, BuyPrice: 3200},
-		}
-		s.saveJSON("users.json", s.users)
-		s.saveJSON("holdings.json", s.holdings)
-	}
 	return s
 }
 
@@ -441,11 +422,15 @@ func main() {
 	}))
 
 	mux.HandleFunc("GET /api/wallet", withCORS(func(w http.ResponseWriter, r *http.Request) {
-		addr := r.URL.Query().Get("address")
+		addr := strings.TrimSpace(r.URL.Query().Get("address"))
 		if addr == "" {
 			if u, ok := state.currentUser(r); ok && u.WalletAddress != "" {
 				addr = u.WalletAddress
 			}
+		}
+		if addr == "" {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "wallet address required"})
+			return
 		}
 		res := ScanWalletPortfolio(state.cache, addr)
 		writeJSON(w, http.StatusOK, res)

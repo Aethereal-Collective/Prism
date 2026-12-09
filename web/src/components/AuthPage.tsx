@@ -89,32 +89,8 @@ export function AuthPage({ initialMode = "login", onBack, onAuthenticated }: Pro
 
     setLoading(true);
     try {
-      if (mode === "login") {
-        // Try Prism backend auth first; fall back to cloud auth if not in local store
-        try {
-          const res = await fetch("/api/auth/login", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ email: cleanEmail, password })
-          });
-          if (res.ok) {
-            const data = await res.json();
-            onAuthenticated(data.token, data.user);
-            return;
-          }
-          if (!isSupabaseConfigured || !supabase) {
-            const data = await res.json().catch(() => ({}));
-            setError(data.error || "Invalid email or password.");
-            return;
-          }
-        } catch {
-          if (!isSupabaseConfigured || !supabase) {
-            setError("Authentication service unavailable.");
-            return;
-          }
-        }
-
-        if (isSupabaseConfigured && supabase) {
+      if (isSupabaseConfigured && supabase) {
+        if (mode === "login") {
           const { data, error: authErr } = await supabase.auth.signInWithPassword({
             email: cleanEmail,
             password
@@ -134,9 +110,6 @@ export function AuthPage({ initialMode = "login", onBack, onAuthenticated }: Pro
           });
           return;
         }
-      }
-
-      if (isSupabaseConfigured && supabase) {
         const cleanUser =
           username.trim().replace(/[^a-zA-Z0-9_-]/g, "") ||
           cleanEmail.split("@")[0].replace(/[^a-zA-Z0-9_-]/g, "");
@@ -147,7 +120,10 @@ export function AuthPage({ initialMode = "login", onBack, onAuthenticated }: Pro
         const { data, error: authErr } = await supabase.auth.signUp({
           email: cleanEmail,
           password,
-          options: { data: { username: cleanUser } }
+          options: {
+            emailRedirectTo: window.location.origin,
+            data: { username: cleanUser }
+          }
         });
         if (authErr) {
           setError(authErr.message);
@@ -162,7 +138,7 @@ export function AuthPage({ initialMode = "login", onBack, onAuthenticated }: Pro
           });
         }
         if (!data.session || !data.user) {
-          setNotice("Account created. Confirm your email address, then sign in.");
+          setNotice("Verification email sent. Check your inbox and confirm your email before signing in.");
           setMode("login");
           setPassword("");
           setConfirmPw("");
@@ -177,10 +153,15 @@ export function AuthPage({ initialMode = "login", onBack, onAuthenticated }: Pro
         return;
       }
 
-      const res = await fetch("/api/auth/register", {
+      const endpoint = mode === "login" ? "/api/auth/login" : "/api/auth/register";
+      const res = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username: username.trim(), email: cleanEmail, password })
+        body: JSON.stringify(
+          mode === "login"
+            ? { email: cleanEmail, password }
+            : { username: username.trim(), email: cleanEmail, password }
+        )
       });
       const data = await res.json();
       if (!res.ok) {

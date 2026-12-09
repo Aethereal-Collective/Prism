@@ -167,10 +167,7 @@ export function App() {
       const raw = localStorage.getItem("prism_saved_wallets_v2");
       if (raw) return JSON.parse(raw);
     } catch {}
-    return [
-      { label: "Vitalik EVM", address: "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045", chain_type: "EVM" },
-      { label: "Solana Main", address: "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU", chain_type: "SOL" }
-    ];
+    return [];
   });
   const [saveLabelInput, setSaveLabelInput] = useState("");
   const [saveAddrInput, setSaveAddrInput] = useState("");
@@ -314,34 +311,42 @@ export function App() {
       setTotalPnLUSD(pData.total_pnl_usd || 0);
       setTotalPnLPct(pData.total_pnl_pct || 0);
     }
+    let loadedWallets: SavedWalletRow[] = [];
     if (isSupabaseConfigured && supabase) {
       const { data: rows } = await supabase
         .from("saved_wallets")
         .select("*")
         .order("created_at", { ascending: false });
-      if (rows && rows.length > 0) {
-        const mapped: SavedWalletRow[] = rows.map((r: any) => ({
-          id: r.id,
-          user_id: r.user_id,
-          label: r.label || "Wallet",
-          address: r.address,
-          chain_type: r.chain_type === "SOL" ? "SOL" : "EVM"
-        }));
-        setSavedWallets(mapped);
-        localStorage.setItem("prism_saved_wallets_v2", JSON.stringify(mapped));
-      }
+      loadedWallets = (rows || []).map((r: any) => ({
+        id: r.id,
+        user_id: r.user_id,
+        label: r.label || "Wallet",
+        address: r.address,
+        chain_type: r.chain_type === "SOL" ? "SOL" : "EVM"
+      }));
+      setSavedWallets(loadedWallets);
+      localStorage.setItem("prism_saved_wallets_v2", JSON.stringify(loadedWallets));
     } else {
       const wRes = await fetch("/api/wallets", { headers: { Authorization: `Bearer ${activeToken}` } });
       if (wRes.ok) {
         const wData = await wRes.json();
-        if (Array.isArray(wData.wallets) && wData.wallets.length > 0) {
-          setSavedWallets(wData.wallets);
-          localStorage.setItem("prism_saved_wallets_v2", JSON.stringify(wData.wallets));
-        }
+        loadedWallets = Array.isArray(wData.wallets) ? wData.wallets : [];
+        setSavedWallets(loadedWallets);
+        localStorage.setItem("prism_saved_wallets_v2", JSON.stringify(loadedWallets));
       }
     }
     const saved = localStorage.getItem("prism_active_wallet") || "";
-    await scanWallet(saved, activeToken);
+    const validSaved = loadedWallets.some((w) => w.address.toLowerCase() === saved.toLowerCase())
+      ? saved
+      : loadedWallets[0]?.address || "";
+    if (validSaved) {
+      await scanWallet(validSaved, activeToken);
+    } else {
+      localStorage.removeItem("prism_active_wallet");
+      setWalletInput("");
+      setWalletData(null);
+      setScanning(false);
+    }
   }
 
   useEffect(() => {
@@ -409,6 +414,16 @@ export function App() {
       await supabase.auth.signOut();
     }
     localStorage.removeItem("prism_token");
+    localStorage.removeItem("prism_saved_wallets_v2");
+    localStorage.removeItem("prism_active_wallet");
+    localStorage.removeItem("prism_manual_assets");
+    walletCacheRef.current = {};
+    aiCacheRef.current = {};
+    setSavedWallets([]);
+    setWalletData(null);
+    setWalletInput("");
+    setManualAssets([]);
+    setAiReport(null);
     setToken(null);
     setUser(null);
   }
@@ -723,8 +738,7 @@ export function App() {
             })}
           </nav>
 
-          {walletData && (
-            <div className="space-y-2 border-t border-white/[0.08] pt-5">
+          <div className="space-y-2 border-t border-white/[0.08] pt-5">
               <div className="flex items-center justify-between px-2">
                 <span className="text-[11px] font-medium tracking-wider text-[#7C828D]">
                   WALLETS ({savedWallets.length})
@@ -786,17 +800,19 @@ export function App() {
                   </button>
                 </form>
               )}
-              <button
-                onClick={() => scanBundle(false)}
-                className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs font-medium transition-colors cursor-pointer ${
-                  bundleMode ? "bg-[#A3F7BF]/12 text-[#A3F7BF]" : "text-[#D6D8DF] hover:bg-white/[0.04]"
-                }`}
-              >
-                <Layers className="h-3.5 w-3.5 shrink-0" />
-                <span>All Wallets ({savedWallets.length})</span>
-              </button>
+              {savedWallets.length > 1 && (
+                <button
+                  onClick={() => scanBundle(false)}
+                  className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs font-medium transition-colors cursor-pointer ${
+                    bundleMode ? "bg-[#A3F7BF]/12 text-[#A3F7BF]" : "text-[#D6D8DF] hover:bg-white/[0.04]"
+                  }`}
+                >
+                  <Layers className="h-3.5 w-3.5 shrink-0" />
+                  <span>All Wallets ({savedWallets.length})</span>
+                </button>
+              )}
               {savedWallets.map((w) => {
-                const activeAddr = (walletInput || walletData.address || "").toLowerCase();
+                const activeAddr = (walletInput || walletData?.address || "").toLowerCase();
                 const active = !bundleMode && w.address.toLowerCase() === activeAddr;
                 return (
                   <div
@@ -827,22 +843,25 @@ export function App() {
                 );
               })}
 
-              <div className="px-2 pt-3 text-[11px] font-medium tracking-wider text-[#7C828D]">
-                CHAINS
-              </div>
-              {(walletData.chains || []).map((ch) => (
-                <div key={ch.chain} className="flex items-center justify-between px-2 text-xs">
-                  <span className="flex items-center gap-2 font-medium">
-                    <ChainIcon chain={ch.chain} />
-                    {ch.chain}
-                  </span>
-                  <span className="font-mono text-[#828894]">
-                    {formatMoney(ch.total_usd, currency)}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
+              {walletData && (walletData.chains || []).length > 0 && (
+                <>
+                  <div className="px-2 pt-3 text-[11px] font-medium tracking-wider text-[#7C828D]">
+                    CHAINS
+                  </div>
+                  {(walletData.chains || []).map((ch) => (
+                    <div key={ch.chain} className="flex items-center justify-between px-2 text-xs">
+                      <span className="flex items-center gap-2 font-medium">
+                        <ChainIcon chain={ch.chain} />
+                        {ch.chain}
+                      </span>
+                      <span className="font-mono text-[#828894]">
+                        {formatMoney(ch.total_usd, currency)}
+                      </span>
+                    </div>
+                  ))}
+                </>
+              )}
+          </div>
         </div>
 
         <div className="space-y-3 border-t border-white/[0.08] pt-4">
@@ -953,7 +972,7 @@ export function App() {
         </header>
 
         <main className="mx-auto w-full max-w-6xl flex-1 space-y-10 px-6 py-8 sm:px-10 sm:py-10">
-          {section === "overview" && !walletData && (
+          {section === "overview" && !walletData && scanning && (
             <Skeleton loading={true} id="wallet-overview-init" label="Scanning wallet">
               <div className="space-y-6">
                 <div className="h-12 w-64 rounded-xl bg-[#15181F]" />
@@ -966,6 +985,82 @@ export function App() {
                 <div className="h-64 w-full rounded-2xl bg-[#15181F]" />
               </div>
             </Skeleton>
+          )}
+
+          {section === "overview" && !walletData && !scanning && (
+            <div className="mx-auto max-w-xl space-y-6 py-10">
+              <div className="space-y-2">
+                <div className="text-xs text-[#828894]">Total Net Worth</div>
+                <div className="font-display text-4xl font-semibold tracking-tight text-[#F2F2EF]">
+                  {formatMoney(offchainUSD, currency)}
+                </div>
+              </div>
+
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const addr = saveAddrInput.trim();
+                  if (!isValidAddress(addr)) {
+                    setSaveAddrErr("Invalid EVM or Solana address");
+                    return;
+                  }
+                  setSaveAddrErr("");
+                  await saveNamedWallet(addr, saveLabelInput);
+                  setSaveLabelInput("");
+                  setSaveAddrInput("");
+                  if (token) {
+                    localStorage.setItem("prism_active_wallet", addr);
+                    setWalletInput(addr);
+                    await scanWallet(addr, token);
+                  }
+                }}
+                className="space-y-4 rounded-2xl border border-white/[0.08] bg-[#14171E] p-6"
+              >
+                <div>
+                  <h2 className="font-display text-lg font-semibold text-[#F2F2EF]">
+                    Add your first wallet
+                  </h2>
+                  <p className="mt-1 text-xs text-[#828894]">
+                    Paste any public EVM or Solana address to scan 7 chains, DeFi, and perpetual positions.
+                  </p>
+                </div>
+                <div className="space-y-3">
+                  <input
+                    value={saveLabelInput}
+                    onChange={(e) => setSaveLabelInput(e.target.value)}
+                    placeholder="Label (e.g. Main, Trading, Cold Storage)"
+                    className="h-10 w-full rounded-xl border border-white/10 bg-[#0E1013] px-3.5 text-xs text-[#F2F2EF] placeholder:text-[#7C828D] focus:border-[#A3F7BF]/50 focus:outline-none"
+                  />
+                  <input
+                    value={saveAddrInput}
+                    onChange={(e) => {
+                      setSaveAddrInput(e.target.value);
+                      if (saveAddrErr) setSaveAddrErr("");
+                    }}
+                    placeholder="0x... or Solana address"
+                    required
+                    className="h-10 w-full rounded-xl border border-white/10 bg-[#0E1013] px-3.5 font-mono text-xs text-[#F2F2EF] placeholder:text-[#7C828D] focus:border-[#A3F7BF]/50 focus:outline-none"
+                  />
+                  {saveAddrErr && <div className="text-xs text-[#FF5A52]">{saveAddrErr}</div>}
+                </div>
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="submit"
+                    className="inline-flex h-10 items-center gap-2 rounded-full bg-[#A3F7BF] px-5 text-xs font-semibold text-[#0B0E11] hover:bg-[#8deea9] cursor-pointer"
+                  >
+                    Track Wallet
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAddAssetOpen(true)}
+                    className="inline-flex h-10 items-center gap-2 rounded-full border border-white/12 bg-[#15181F] px-5 text-xs font-medium text-[#F2F2EF] hover:border-white/25 cursor-pointer"
+                  >
+                    <Plus className="h-3.5 w-3.5 text-[#A3F7BF]" />
+                    Add Off-Chain Asset
+                  </button>
+                </div>
+              </form>
+            </div>
           )}
           {section === "overview" && walletData && (
             <Skeleton loading={scanning} id="wallet-overview" label="Scanning wallet">
