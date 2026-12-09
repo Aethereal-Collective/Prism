@@ -32,8 +32,13 @@ Prism uses the **CoinMarketCap Pro API** (`pro-api.coinmarketcap.com`, authentic
 |---|---|---|
 | `GET /v1/cryptocurrency/listings/latest?limit=200&convert=USD` | Live spot pricing, 24h delta attribution, FDV/Circulating float %, and 24h Volume/MCap liquidity ratio across 7 chains | [`backend/clients.go`](./backend/clients.go) |
 | `GET /v2/cryptocurrency/quotes/latest?symbol=...` | Exact quote &amp; metadata lookup for long-tail wallet holdings and tokenized RWA (`XAUT`, `PAXG`) | [`backend/clients.go`](./backend/clients.go) |
+| `GET /v2/cryptocurrency/info?symbol=...` | Token launch date maturity &amp; official project links inside the Liquidity &amp; Dilution Audit | [`backend/clients.go`](./backend/clients.go) |
+| `GET /v1/cryptocurrency/map?listing_status=active&limit=5000` | Official 5,000+ active crypto search index in Add Asset (0 credits) | [`backend/clients.go`](./backend/clients.go) |
+| `GET /v1/cryptocurrency/categories?limit=18` | Live Sector Rotation metrics (24h market cap change &amp; token counts) in AI Advisor | [`backend/clients.go`](./backend/clients.go) |
 | `GET /v1/global-metrics/quotes/latest` | Live BTC Dominance, ETH Dominance, Total Market Cap, and 24h Global Volume for Market Regime Alignment | [`backend/clients.go`](./backend/clients.go) |
 | `GET /v3/fear-and-greed/latest` | Live CMC Fear &amp; Greed Index paired against user perp leverage &amp; DeFi debt risk | [`backend/clients.go`](./backend/clients.go) |
+| `GET /v5/real-world-assets/assets/list?limit=50` | Official CMC v5 Real-World Assets catalog (tokenized commodities, equities, ETFs, treasuries) in Add Asset RWA tab | [`backend/clients.go`](./backend/clients.go) |
+| `GET /v1/key/info` | Live API plan quota &amp; credit verification inside the in-app **API Proof** modal | [`backend/clients.go`](./backend/clients.go) |
 
 ### Verifiable Live API Call Proof
 
@@ -87,9 +92,9 @@ Example verified `/api/proof` JSON response:
 ```
 
 ### CoinMarketCap API Developer Feedback Note
-1. **What CMC API made possible:** Combining `circulating_supply`, `max_supply`, `fully_diluted_market_cap`, `volume_24h`, `global-metrics`, and `fear-and-greed` from one consistent schema let us build portfolio-level Dilution &amp; Liquidity Risk Audits and Market Regime Alignment without stitching together 5 conflicting data providers.
-2. **Friction encountered:** Tokenized RWA endpoints (`/v5/real-world-assets/`) and Fear &amp; Greed v3 are gated above the Basic tier, and batching multi-symbol quotes with mixed RWA + spot tickers requires separate lookups. Returning standardized underlying-parity metadata (e.g., troy oz vs. gram multiplier for tokenized gold/silver) directly in quotes would save builders significant normalization logic.
-3. **Suggestion:** Adding a lightweight `quote_health` or `liquidity_tier` field on `/v1/cryptocurrency/listings/latest` and allowing a single `symbol=` batch call to resolve both spot crypto and tokenized RWA IDs would make portfolio risk apps much faster.
+1. **What CMC API made possible:** Combining `circulating_supply`, `max_supply`, `fully_diluted_market_cap`, `volume_24h`, `categories`, `global-metrics`, `fear-and-greed`, and the flagship `v5/real-world-assets` catalog from one consistent schema let us build portfolio-level Dilution &amp; Liquidity Audits, Sector Rotation, Market Regime Alignment, and unified crypto + RWA tracking without stitching together conflicting data providers.
+2. **Friction encountered:** Batching mixed spot crypto + tokenized RWA quotes still requires separate `/v2/cryptocurrency/quotes/latest` and `/v5/real-world-assets/assets/list` calls, and returning standardized underlying-parity metadata (e.g., troy oz vs. gram multiplier for tokenized gold/silver) directly on RWA quotes would save builders normalization logic.
+3. **Suggestion:** Adding a lightweight `liquidity_tier` field on `/v1/cryptocurrency/listings/latest` and allowing a single batch call to resolve both spot crypto and v5 RWA IDs would make multi-asset portfolio risk apps even faster.
 
 ---
 

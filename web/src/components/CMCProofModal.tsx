@@ -19,6 +19,12 @@ interface ProofPayload {
   endpoints_used: string[];
   latency_ms: number;
   coins_tracked: number;
+  categories_tracked?: number;
+  key_info?: {
+    plan_monthly_limit: number;
+    credits_used: number;
+    credits_left: number;
+  };
   global_metrics?: {
     btc_dominance: number;
     eth_dominance: number;
@@ -130,15 +136,19 @@ export function CMCProofModal({ open, onClose }: Props) {
                     </div>
                   </div>
                   <div className="rounded-xl border border-white/[0.08] bg-[#0B0D10] p-3">
-                    <div className="text-[11px] text-[#7C828D]">Coins Indexed</div>
+                    <div className="text-[11px] text-[#7C828D]">Pro Endpoints</div>
                     <div className="mt-1 font-mono text-xs font-semibold text-[#F2F2EF]">
-                      {data.coins_tracked}
+                      {data.endpoints_used?.length || 0} active
                     </div>
                   </div>
                   <div className="rounded-xl border border-white/[0.08] bg-[#0B0D10] p-3">
-                    <div className="text-[11px] text-[#7C828D]">BTC Dominance</div>
+                    <div className="text-[11px] text-[#7C828D]">
+                      {data.key_info ? "Credits Left" : "BTC Dominance"}
+                    </div>
                     <div className="mt-1 font-mono text-xs font-semibold text-[#F2F2EF]">
-                      {data.global_metrics?.btc_dominance?.toFixed(2) ?? "--"}%
+                      {data.key_info
+                        ? `${data.key_info.credits_left.toLocaleString()} / ${data.key_info.plan_monthly_limit.toLocaleString()}`
+                        : `${data.global_metrics?.btc_dominance?.toFixed(2) ?? "--"}%`}
                     </div>
                   </div>
                   <div className="rounded-xl border border-white/[0.08] bg-[#0B0D10] p-3">

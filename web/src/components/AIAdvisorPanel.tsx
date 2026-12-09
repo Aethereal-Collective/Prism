@@ -170,6 +170,41 @@ export function AIAdvisorPanel({ report, loading, currency, onRefresh }: AIAdvis
           </section>
         )}
 
+        {report?.sector_rotation && report.sector_rotation.length > 0 && (
+          <section className="space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-[#F2F2EF]">Sector Rotation</h2>
+              <span className="font-mono text-xs text-[#828894]">24h Market Cap &amp; Avg Delta</span>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {report.sector_rotation.map((sec) => (
+                <div
+                  key={sec.name}
+                  className="flex items-center justify-between rounded-2xl border border-white/[0.08] bg-[#14171E] px-4 py-3.5"
+                >
+                  <div className="min-w-0 pr-3">
+                    <div className="truncate text-xs font-semibold text-[#F2F2EF]">{sec.name}</div>
+                    <div className="mt-0.5 font-mono text-[11px] text-[#7C828D]">
+                      {sec.num_tokens} tokens · {formatMoney(sec.market_cap, currency)}
+                    </div>
+                  </div>
+                  <div className="shrink-0 text-right font-mono">
+                    <div
+                      className={`text-xs font-semibold ${
+                        sec.market_cap_change_24h >= 0 ? "text-[#A3F7BF]" : "text-[#FF5A52]"
+                      }`}
+                    >
+                      {sec.market_cap_change_24h >= 0 ? "+" : ""}
+                      {sec.market_cap_change_24h.toFixed(2)}%
+                    </div>
+                    <div className="text-[10px] text-[#7C828D]">24h MCap</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
         {report?.dilution_audit && report.dilution_audit.audited_tokens.length > 0 && (
           <section className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -199,7 +234,14 @@ export function AIAdvisorPanel({ report, loading, currency, onRefresh }: AIAdvis
                   <div className="flex items-center gap-2.5">
                     <CoinIcon id={tk.coin_id} symbol={tk.symbol} />
                     <div>
-                      <div className="font-semibold text-[#F2F2EF]">{tk.symbol}</div>
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-semibold text-[#F2F2EF]">{tk.symbol}</span>
+                        {tk.date_launched && (
+                          <span className="font-mono text-[10px] text-[#7C828D]">
+                            · {tk.date_launched.slice(0, 4)}
+                          </span>
+                        )}
+                      </div>
                       <div className="font-mono text-[11px] text-[#828894]">
                         {formatMoney(tk.value_usd, currency)}
                       </div>

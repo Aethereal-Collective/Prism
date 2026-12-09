@@ -662,6 +662,7 @@ func FetchCMCRWATokens(cache *TTLCache) []CMCRWAToken {
 		return cached.([]CMCRWAToken)
 	}
 	var (
+		proRWATokens []CMCRWAToken
 		goldTokens   []CMCRWAToken
 		silverTokens []CMCRWAToken
 		stockTokens  []CMCRWAToken
@@ -669,7 +670,11 @@ func FetchCMCRWATokens(cache *TTLCache) []CMCRWAToken {
 		assetTokens  []CMCRWAToken
 		wg           sync.WaitGroup
 	)
-	wg.Add(5)
+	wg.Add(6)
+	go func() {
+		defer wg.Done()
+		proRWATokens = fetchCMCProRWAV5(cache, 50)
+	}()
 	go func() {
 		defer wg.Done()
 		goldTokens = fetchCMCTagListings("tokenized-gold", "Tokenized Gold", 25)
@@ -693,13 +698,22 @@ func FetchCMCRWATokens(cache *TTLCache) []CMCRWAToken {
 	wg.Wait()
 
 	seen := map[int]bool{}
-	merged := make([]CMCRWAToken, 0, 140)
+	seenSym := map[string]bool{}
+	merged := make([]CMCRWAToken, 0, 160)
 	appendUnique := func(list []CMCRWAToken) {
 		for _, t := range list {
-			if !seen[t.ID] {
-				seen[t.ID] = true
-				merged = append(merged, t)
+			symKey := strings.ToUpper(t.Symbol)
+			if t.ID > 0 && seen[t.ID] {
+				continue
 			}
+			if t.ID == 0 && seenSym[symKey] {
+				continue
+			}
+			if t.ID > 0 {
+				seen[t.ID] = true
+			}
+			seenSym[symKey] = true
+			merged = append(merged, t)
 		}
 	}
 	appendUnique(goldTokens)
@@ -707,11 +721,284 @@ func FetchCMCRWATokens(cache *TTLCache) []CMCRWAToken {
 	appendUnique(etfTokens)
 	appendUnique(stockTokens)
 	appendUnique(assetTokens)
+	appendUnique(proRWATokens)
 
 	if len(merged) > 0 {
-		cache.Set("cmc_rwa_tokens", merged, 3*time.Minute)
+		cache.Set("cmc_rwa_tokens", merged, 10*time.Minute)
 	}
 	return merged
+}
+
+// fetchCMCProRWAV5 queries CoinMarketCap's official v5 Real-World Assets endpoint when CMC_API_KEY is configured.
+func fetchCMCProRWAV5(cache *TTLCache, limit int) []CMCRWAToken {
+	apiKey := strings.TrimSpace(os.Getenv("CMC_API_KEY"))
+	if apiKey == "" {
+		return nil
+	}
+	if cached, ok := cache.Get("cmc_pro_rwa_v5"); ok {
+		return cached.([]CMCRWAToken)
+	}
+	start := time.Now()
+	u := fmt.Sprintf("https://pro-api.coinmarketcap.com/v5/real-world-assets/assets/list?limit=%d", limit)
+	req, _ := http.NewRequest("GET", u, nil)
+	req.Header.Set("X-CMC_PRO_API_KEY", apiKey)
+	req.Header.Set("Accept", "application/json")
+	resp, err := httpClient.Do(req)
+	if err != nil || resp.StatusCode >= 400 {
+		return nil
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	recordCMCReceipt("https://pro-api.coinmarketcap.com/v5/real-world-assets/assets/list?limit=50", "GET", resp.StatusCode, time.Since(start).Milliseconds(), "CMC Pro API v5 RWA", body)
+
+	var parsed struct {
+		Data struct {
+			RWAAssets []struct {
+				RWAID                 int     `json:"rwa_id"`
+				Name                  string  `json:"name"`
+				Symbol                string  `json:"symbol"`
+				AssetType             string  `json:"asset_type"`
+				AverageTokenizedPrice float64 `json:"average_tokenized_price"`
+				TokenizedMarketCap    float64 `json:"tokenized_market_cap"`
+			} `json:"rwa_assets"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(body, &parsed); err != nil {
+		return nil
+	}
+	out := make([]CMCRWAToken, 0, len(parsed.Data.RWAAssets))
+	for _, a := range parsed.Data.RWAAssets {
+		if a.AverageTokenizedPrice <= 0 || a.Symbol == "" {
+			continue
+		}
+		cat := "Tokenized RWA"
+		switch strings.ToLower(a.AssetType) {
+		case "commodity":
+			cat = "Tokenized Commodity"
+		case "stock":
+			cat = "Tokenized Stock"
+		case "etf":
+			cat = "Tokenized ETF"
+		case "treasury", "bond":
+			cat = "Tokenized Treasury"
+		}
+		out = append(out, CMCRWAToken{
+			ID:        900000 + a.RWAID,
+			Symbol:    strings.ToUpper(a.Symbol),
+			Name:      a.Name,
+			Price:     math.Round(a.AverageTokenizedPrice*10000) / 10000,
+			MarketCap: a.TokenizedMarketCap,
+			Category:  cat,
+		})
+	}
+	if len(out) > 0 {
+		cache.Set("cmc_pro_rwa_v5", out, 15*time.Minute)
+	}
+	return out
+}
+
+type CMCKeyInfo struct {
+	PlanMonthlyLimit int `json:"plan_monthly_limit"`
+	CreditsUsed      int `json:"credits_used"`
+	CreditsLeft      int `json:"credits_left"`
+}
+
+func FetchCMCKeyInfo(cache *TTLCache) *CMCKeyInfo {
+	apiKey := strings.TrimSpace(os.Getenv("CMC_API_KEY"))
+	if apiKey == "" {
+		return nil
+	}
+	if cached, ok := cache.Get("cmc_key_info"); ok {
+		v := cached.(CMCKeyInfo)
+		return &v
+	}
+	start := time.Now()
+	u := "https://pro-api.coinmarketcap.com/v1/key/info"
+	req, _ := http.NewRequest("GET", u, nil)
+	req.Header.Set("X-CMC_PRO_API_KEY", apiKey)
+	req.Header.Set("Accept", "application/json")
+	resp, err := httpClient.Do(req)
+	if err != nil || resp.StatusCode >= 400 {
+		return nil
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	recordCMCReceipt(u, "GET", resp.StatusCode, time.Since(start).Milliseconds(), "CMC Pro API", body)
+
+	var parsed struct {
+		Data struct {
+			Plan struct {
+				CreditLimitMonthly int `json:"credit_limit_monthly"`
+			} `json:"plan"`
+			Usage struct {
+				CurrentMonth struct {
+					CreditsUsed int `json:"credits_used"`
+					CreditsLeft int `json:"credits_left"`
+				} `json:"current_month"`
+			} `json:"usage"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(body, &parsed); err != nil {
+		return nil
+	}
+	info := CMCKeyInfo{
+		PlanMonthlyLimit: parsed.Data.Plan.CreditLimitMonthly,
+		CreditsUsed:      parsed.Data.Usage.CurrentMonth.CreditsUsed,
+		CreditsLeft:      parsed.Data.Usage.CurrentMonth.CreditsLeft,
+	}
+	cache.Set("cmc_key_info", info, 5*time.Minute)
+	return &info
+}
+
+type CMCSectorItem struct {
+	Name              string  `json:"name"`
+	NumTokens         int     `json:"num_tokens"`
+	MarketCap         float64 `json:"market_cap"`
+	MarketCapChange24 float64 `json:"market_cap_change_24h"`
+	AvgPriceChange24  float64 `json:"avg_price_change_24h"`
+	Volume24h         float64 `json:"volume_24h"`
+}
+
+func FetchCMCCategories(cache *TTLCache) []CMCSectorItem {
+	if cached, ok := cache.Get("cmc_categories_v1"); ok {
+		return cached.([]CMCSectorItem)
+	}
+	apiKey := strings.TrimSpace(os.Getenv("CMC_API_KEY"))
+	if apiKey == "" {
+		return nil
+	}
+	start := time.Now()
+	u := "https://pro-api.coinmarketcap.com/v1/cryptocurrency/categories?limit=18"
+	req, _ := http.NewRequest("GET", u, nil)
+	req.Header.Set("X-CMC_PRO_API_KEY", apiKey)
+	req.Header.Set("Accept", "application/json")
+	resp, err := httpClient.Do(req)
+	if err != nil || resp.StatusCode >= 400 {
+		return nil
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	recordCMCReceipt("https://pro-api.coinmarketcap.com/v1/cryptocurrency/categories?limit=18", "GET", resp.StatusCode, time.Since(start).Milliseconds(), "CMC Pro API", body)
+
+	var parsed struct {
+		Data []struct {
+			Name            string  `json:"name"`
+			NumTokens       int     `json:"num_tokens"`
+			MarketCap       float64 `json:"market_cap"`
+			MarketCapChange float64 `json:"market_cap_change"`
+			AvgPriceChange  float64 `json:"avg_price_change"`
+			Volume          float64 `json:"volume"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(body, &parsed); err != nil {
+		return nil
+	}
+	out := make([]CMCSectorItem, 0, len(parsed.Data))
+	for _, c := range parsed.Data {
+		if c.MarketCap <= 0 || c.NumTokens < 3 {
+			continue
+		}
+		out = append(out, CMCSectorItem{
+			Name:              c.Name,
+			NumTokens:         c.NumTokens,
+			MarketCap:         c.MarketCap,
+			MarketCapChange24: math.Round(c.MarketCapChange*100) / 100,
+			AvgPriceChange24:  math.Round(c.AvgPriceChange*100) / 100,
+			Volume24h:         c.Volume,
+		})
+	}
+	if len(out) > 6 {
+		out = out[:6]
+	}
+	if len(out) > 0 {
+		cache.Set("cmc_categories_v1", out, 15*time.Minute)
+	}
+	return out
+}
+
+type CMCTokenMeta struct {
+	Symbol       string `json:"symbol"`
+	DateLaunched string `json:"date_launched"`
+	Category     string `json:"category"`
+	Website      string `json:"website"`
+}
+
+func FetchCMCTokenInfo(cache *TTLCache, symbols []string) map[string]CMCTokenMeta {
+	apiKey := strings.TrimSpace(os.Getenv("CMC_API_KEY"))
+	if apiKey == "" || len(symbols) == 0 {
+		return nil
+	}
+	uniq := make([]string, 0, len(symbols))
+	seen := map[string]bool{}
+	for _, s := range symbols {
+		u := strings.ToUpper(strings.TrimSpace(s))
+		if u == "" || seen[u] || len(u) > 10 {
+			continue
+		}
+		seen[u] = true
+		uniq = append(uniq, u)
+		if len(uniq) >= 8 {
+			break
+		}
+	}
+	if len(uniq) == 0 {
+		return nil
+	}
+	cacheKey := "cmc_info_v2_" + strings.Join(uniq, ",")
+	if cached, ok := cache.Get(cacheKey); ok {
+		return cached.(map[string]CMCTokenMeta)
+	}
+	start := time.Now()
+	u := "https://pro-api.coinmarketcap.com/v2/cryptocurrency/info?symbol=" + strings.Join(uniq, ",")
+	req, _ := http.NewRequest("GET", u, nil)
+	req.Header.Set("X-CMC_PRO_API_KEY", apiKey)
+	req.Header.Set("Accept", "application/json")
+	resp, err := httpClient.Do(req)
+	if err != nil || resp.StatusCode >= 400 {
+		return nil
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	recordCMCReceipt("https://pro-api.coinmarketcap.com/v2/cryptocurrency/info", "GET", resp.StatusCode, time.Since(start).Milliseconds(), "CMC Pro API", body)
+
+	var parsed struct {
+		Data map[string][]struct {
+			Symbol       string `json:"symbol"`
+			Category     string `json:"category"`
+			DateLaunched string `json:"date_launched"`
+			URLs         struct {
+				Website []string `json:"website"`
+			} `json:"urls"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(body, &parsed); err != nil {
+		return nil
+	}
+	out := make(map[string]CMCTokenMeta, len(parsed.Data))
+	for sym, arr := range parsed.Data {
+		if len(arr) == 0 {
+			continue
+		}
+		item := arr[0]
+		web := ""
+		if len(item.URLs.Website) > 0 {
+			web = item.URLs.Website[0]
+		}
+		launched := item.DateLaunched
+		if len(launched) >= 10 {
+			launched = launched[:10]
+		}
+		out[strings.ToUpper(sym)] = CMCTokenMeta{
+			Symbol:       strings.ToUpper(sym),
+			DateLaunched: launched,
+			Category:     item.Category,
+			Website:      web,
+		}
+	}
+	if len(out) > 0 {
+		cache.Set(cacheKey, out, 6*time.Hour)
+	}
+	return out
 }
 
 type cmcMapItem struct {
@@ -724,6 +1011,26 @@ type cmcMapItem struct {
 func fetchCMCActiveMap(cache *TTLCache) []cmcMapItem {
 	if cached, ok := cache.Get("cmc_active_map_5000"); ok {
 		return cached.([]cmcMapItem)
+	}
+	// Prefer official CoinMarketCap Pro /v1/cryptocurrency/map (0 credits!) when CMC_API_KEY is configured
+	if apiKey := strings.TrimSpace(os.Getenv("CMC_API_KEY")); apiKey != "" {
+		start := time.Now()
+		proURL := "https://pro-api.coinmarketcap.com/v1/cryptocurrency/map?listing_status=active&limit=5000"
+		req, _ := http.NewRequest("GET", proURL, nil)
+		req.Header.Set("X-CMC_PRO_API_KEY", apiKey)
+		req.Header.Set("Accept", "application/json")
+		if resp, err := httpClient.Do(req); err == nil && resp.StatusCode < 400 {
+			defer resp.Body.Close()
+			body, _ := io.ReadAll(resp.Body)
+			recordCMCReceipt("https://pro-api.coinmarketcap.com/v1/cryptocurrency/map?limit=5000", "GET", resp.StatusCode, time.Since(start).Milliseconds(), "CMC Pro API", body)
+			var proParsed struct {
+				Data []cmcMapItem `json:"data"`
+			}
+			if json.Unmarshal(body, &proParsed) == nil && len(proParsed.Data) > 0 {
+				cache.Set("cmc_active_map_5000", proParsed.Data, 60*time.Minute)
+				return proParsed.Data
+			}
+		}
 	}
 	u := "https://api.coinmarketcap.com/data-api/v3/map/all?listing_status=active&start=1&limit=5000"
 	req, _ := http.NewRequest("GET", u, nil)

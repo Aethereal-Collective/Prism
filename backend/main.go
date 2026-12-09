@@ -755,6 +755,8 @@ func main() {
 		coins, live, ms, raw := FetchCMCListings(state.cache)
 		global := FetchGlobalMetrics(state.cache)
 		fng := FetchCMCFearAndGreed(state.cache)
+		keyInfo := FetchCMCKeyInfo(state.cache)
+		sectors := FetchCMCCategories(state.cache)
 		var preview json.RawMessage = raw
 		if len(coins) > 0 && len(raw) > 2000 {
 			preview = raw[:2000]
@@ -764,11 +766,18 @@ func main() {
 			"endpoints_used": []string{
 				"GET https://pro-api.coinmarketcap.com/v1/cryptocurrency/listings/latest?limit=200",
 				"GET https://pro-api.coinmarketcap.com/v2/cryptocurrency/quotes/latest",
+				"GET https://pro-api.coinmarketcap.com/v2/cryptocurrency/info",
+				"GET https://pro-api.coinmarketcap.com/v1/cryptocurrency/map?limit=5000",
+				"GET https://pro-api.coinmarketcap.com/v1/cryptocurrency/categories?limit=18",
 				"GET https://pro-api.coinmarketcap.com/v1/global-metrics/quotes/latest",
 				"GET https://pro-api.coinmarketcap.com/v3/fear-and-greed/latest",
+				"GET https://pro-api.coinmarketcap.com/v5/real-world-assets/assets/list?limit=50",
+				"GET https://pro-api.coinmarketcap.com/v1/key/info",
 			},
 			"latency_ms":           ms,
 			"coins_tracked":        len(coins),
+			"categories_tracked":   len(sectors),
+			"key_info":             keyInfo,
 			"global_metrics":       global,
 			"fear_and_greed":       fng,
 			"receipts":             GetCMCReceipts(),

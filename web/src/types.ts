@@ -234,6 +234,17 @@ export interface TokenRiskAudit {
   fdv_ratio: number;
   signal: string;
   risk_note: string;
+  date_launched?: string;
+  website?: string;
+}
+
+export interface SectorItem {
+  name: string;
+  num_tokens: number;
+  market_cap: number;
+  market_cap_change_24h: number;
+  avg_price_change_24h: number;
+  volume_24h: number;
 }
 
 export interface DilutionAuditSummary {
@@ -261,6 +272,7 @@ export interface AIAdvisorReport {
   total_24h_delta_usd: number;
   total_24h_delta_pct: number;
   market_regime?: MarketRegimeSnapshot;
+  sector_rotation?: SectorItem[];
   dilution_audit?: DilutionAuditSummary;
   rwa_parity?: RWAParityItem[];
   top_gainers: TokenMover[];

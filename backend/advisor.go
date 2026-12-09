@@ -99,6 +99,8 @@ type TokenRiskAudit struct {
 	FDVRatio     float64 `json:"fdv_ratio"`
 	Signal       string  `json:"signal"`
 	RiskNote     string  `json:"risk_note"`
+	DateLaunched string  `json:"date_launched,omitempty"`
+	Website      string  `json:"website,omitempty"`
 }
 
 type DilutionAuditSummary struct {
@@ -126,6 +128,7 @@ type AIAdvisorReport struct {
 	Total24hDeltaUSD   float64               `json:"total_24h_delta_usd"`
 	Total24hDeltaPct   float64               `json:"total_24h_delta_pct"`
 	MarketRegime       *MarketRegimeSnapshot `json:"market_regime,omitempty"`
+	SectorRotation     []CMCSectorItem       `json:"sector_rotation,omitempty"`
 	DilutionAudit      *DilutionAuditSummary `json:"dilution_audit,omitempty"`
 	RWAParity          []RWAParityItem       `json:"rwa_parity,omitempty"`
 	TopGainers         []TokenMover          `json:"top_gainers"`
@@ -745,6 +748,24 @@ func BuildAIAdvice(cache *TTLCache, w WalletScanResult, manualAssets ...ManualAs
 		}
 	}
 
+	// Enrich audited tokens with CMC Pro /v2/cryptocurrency/info metadata (launch date + website)
+	if len(auditedTokens) > 0 {
+		syms := make([]string, 0, len(auditedTokens))
+		for _, at := range auditedTokens {
+			syms = append(syms, at.Symbol)
+		}
+		if metaMap := FetchCMCTokenInfo(cache, syms); len(metaMap) > 0 {
+			for i := range auditedTokens {
+				if m, ok := metaMap[strings.ToUpper(auditedTokens[i].Symbol)]; ok {
+					auditedTokens[i].DateLaunched = m.DateLaunched
+					auditedTokens[i].Website = m.Website
+				}
+			}
+		}
+	}
+
+	sectors := FetchCMCCategories(cache)
+
 	report := AIAdvisorReport{
 		Address:     w.Address,
 		GeneratedAt: time.Now().UTC().Format(time.RFC3339),
@@ -758,6 +779,7 @@ func BuildAIAdvice(cache *TTLCache, w WalletScanResult, manualAssets ...ManualAs
 			RegimeVerdict:      regimeVerdict,
 			PortfolioAlignment: alignment,
 		},
+		SectorRotation: sectors,
 		DilutionAudit: &DilutionAuditSummary{
 			HighDilutionUSD:  math.Round(highDilutionUSD*100) / 100,
 			ThinLiquidityUSD: math.Round(thinLiqUSD*100) / 100,
