@@ -129,6 +129,10 @@ export function AuthPage({ initialMode = "login", onBack, onAuthenticated }: Pro
           setError(authErr.message);
           return;
         }
+        if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+          setError("An account with this email already exists. Please sign in instead.");
+          return;
+        }
         if (data.user) {
           await supabase.from("profiles").upsert({
             id: data.user.id,

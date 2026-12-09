@@ -152,24 +152,30 @@ def run_e2e():
         except Exception as e:
             record("TC-E2E-04", "Auth UI Flows", False, str(e))
 
-        # TC-E2E-05: Real Sign In -> 5 Core Sidebar Tabs & Zero $0.0000000
+        # TC-E2E-05: Fresh Account 0-Wallet Empty States Across All 5 Tabs (Zero Infinite Loading) + Add First Wallet
         try:
-            page.get_by_role("button", name="Sign in", exact=True).first.click()
-            page.wait_for_selector("text=Sign in to Prism", timeout=8000)
-            page.get_by_placeholder("you@domain.com").fill("reza@prism.markets")
-            page.get_by_placeholder("Minimum 6 characters").fill("prism123")
-            page.locator("form button[type='submit']").click()
-            page.wait_for_selector("text=Total Net Worth", timeout=25000)
-            # Wait for sync overlay to finish if visible
-            page.locator("text=Syncing Portfolio").wait_for(state="hidden", timeout=30000)
-            body_text = page.locator("body").inner_text()
-            assert "$0.0000000" not in body_text, "Found ugly $0.0000000 formatting"
-            for tab in ["AI Advisor", "DeFi Risk", "Activity", "Tax", "Portfolio"]:
+            # Verify brand-new registered account starts cleanly with 0 wallets and no infinite skeleton
+            uniq_ui = int(time.time() * 1000) % 1000000
+            ui_email = f"fresh{uniq_ui}@prism.test"
+            ui_pw = "prism_fresh_123"
+            st_r, reg_ui = api_json("/api/auth/register", "POST", {"username": f"fresh{uniq_ui}", "email": ui_email, "password": ui_pw})
+            assert st_r == 201 and reg_ui.get("token")
+            # Inject fresh backend session into localStorage to test exact 0-wallet onboarding flow across all 5 tabs
+            page.evaluate(f"() => {{ localStorage.clear(); localStorage.setItem('prism_token', '{reg_ui['token']}'); }}")
+            page.reload(wait_until="networkidle")
+            page.get_by_text("Add your first wallet").wait_for(state="visible", timeout=10000)
+            for tab, empty_msg in [
+                ("AI Advisor", "No portfolio to analyze yet"),
+                ("DeFi Risk", "No wallet tracked yet"),
+                ("Activity", "No activity yet"),
+                ("Tax", "No taxable activity yet"),
+                ("Portfolio", "Add your first wallet"),
+            ]:
                 page.get_by_role("button", name=tab, exact=True).click()
-                page.wait_for_timeout(250)
-            record("TC-E2E-05", "Real Sign In, 5 Core Sidebar Tabs & Clean Currency Formatting", True)
+                page.get_by_text(empty_msg).wait_for(state="visible", timeout=5000)
+            record("TC-E2E-05", "Fresh 0-Wallet Empty States Across All 5 Tabs (Zero Infinite Skeleton)", True)
         except Exception as e:
-            record("TC-E2E-05", "Real Sign In & 5 Core Sidebar Tabs", False, str(e))
+            record("TC-E2E-05", "Fresh 0-Wallet Empty States Across All 5 Tabs", False, str(e))
 
         # TC-E2E-06: Add Labeled Wallet (Validation + Live HL Trader) + All Wallets Bundle
         try:

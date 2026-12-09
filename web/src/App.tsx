@@ -301,50 +301,58 @@ export function App() {
   }
 
   async function loadWorkspace(activeToken: string) {
-    const headers = { Authorization: `Bearer ${activeToken}` };
-    const pRes = await fetch("/api/portfolio", { headers });
+    try {
+      const headers = { Authorization: `Bearer ${activeToken}` };
+      try {
+        const pRes = await fetch("/api/portfolio", { headers });
+        if (pRes.ok) {
+          const pData = await pRes.json();
+          setHoldings(pData.holdings || []);
+          setTotalUSD(pData.total_usd || 0);
+          setTotalPnLUSD(pData.total_pnl_usd || 0);
+          setTotalPnLPct(pData.total_pnl_pct || 0);
+        }
+      } catch {}
 
-    if (pRes.ok) {
-      const pData = await pRes.json();
-      setHoldings(pData.holdings || []);
-      setTotalUSD(pData.total_usd || 0);
-      setTotalPnLUSD(pData.total_pnl_usd || 0);
-      setTotalPnLPct(pData.total_pnl_pct || 0);
-    }
-    let loadedWallets: SavedWalletRow[] = [];
-    if (isSupabaseConfigured && supabase) {
-      const { data: rows } = await supabase
-        .from("saved_wallets")
-        .select("*")
-        .order("created_at", { ascending: false });
-      loadedWallets = (rows || []).map((r: any) => ({
-        id: r.id,
-        user_id: r.user_id,
-        label: r.label || "Wallet",
-        address: r.address,
-        chain_type: r.chain_type === "SOL" ? "SOL" : "EVM"
-      }));
-      setSavedWallets(loadedWallets);
-      localStorage.setItem("prism_saved_wallets_v2", JSON.stringify(loadedWallets));
-    } else {
-      const wRes = await fetch("/api/wallets", { headers: { Authorization: `Bearer ${activeToken}` } });
-      if (wRes.ok) {
-        const wData = await wRes.json();
-        loadedWallets = Array.isArray(wData.wallets) ? wData.wallets : [];
+      let loadedWallets: SavedWalletRow[] = [];
+      if (isSupabaseConfigured && supabase) {
+        const { data: rows } = await supabase
+          .from("saved_wallets")
+          .select("*")
+          .order("created_at", { ascending: false });
+        loadedWallets = (rows || []).map((r: any) => ({
+          id: r.id,
+          user_id: r.user_id,
+          label: r.label || "Wallet",
+          address: r.address,
+          chain_type: r.chain_type === "SOL" ? "SOL" : "EVM"
+        }));
         setSavedWallets(loadedWallets);
         localStorage.setItem("prism_saved_wallets_v2", JSON.stringify(loadedWallets));
+      } else {
+        try {
+          const wRes = await fetch("/api/wallets", { headers: { Authorization: `Bearer ${activeToken}` } });
+          if (wRes.ok) {
+            const wData = await wRes.json();
+            loadedWallets = Array.isArray(wData.wallets) ? wData.wallets : [];
+            setSavedWallets(loadedWallets);
+            localStorage.setItem("prism_saved_wallets_v2", JSON.stringify(loadedWallets));
+          }
+        } catch {}
       }
-    }
-    const saved = localStorage.getItem("prism_active_wallet") || "";
-    const validSaved = loadedWallets.some((w) => w.address.toLowerCase() === saved.toLowerCase())
-      ? saved
-      : loadedWallets[0]?.address || "";
-    if (validSaved) {
-      await scanWallet(validSaved, activeToken);
-    } else {
-      localStorage.removeItem("prism_active_wallet");
-      setWalletInput("");
-      setWalletData(null);
+      const saved = localStorage.getItem("prism_active_wallet") || "";
+      const validSaved = loadedWallets.some((w) => w.address.toLowerCase() === saved.toLowerCase())
+        ? saved
+        : loadedWallets[0]?.address || "";
+      if (validSaved) {
+        await scanWallet(validSaved, activeToken);
+      } else {
+        localStorage.removeItem("prism_active_wallet");
+        setWalletInput("");
+        setWalletData(null);
+        setScanning(false);
+      }
+    } catch {
       setScanning(false);
     }
   }
@@ -1546,7 +1554,7 @@ export function App() {
           )}
 
           {section === "risk" && (
-            <Skeleton loading={scanning || !walletData} id="defi-risk" label="Auditing DeFi positions">
+            <Skeleton loading={scanning} id="defi-risk" label="Auditing DeFi positions">
               {walletData ? (
             <div className="space-y-8">
               <section className="space-y-4">
@@ -1790,44 +1798,75 @@ export function App() {
               )}
             </div>
               ) : (
-                <div className="space-y-4">
-                  <div className="h-12 w-64 rounded-xl bg-[#15181F]" />
-                  <div className="h-48 w-full rounded-2xl bg-[#15181F]" />
+                <div className="mx-auto max-w-md rounded-2xl border border-white/[0.08] bg-[#14171E] p-8 text-center space-y-3">
+                  <div className="font-display text-base font-semibold text-[#F2F2EF]">No wallet tracked yet</div>
+                  <p className="text-xs text-[#828894]">Add an EVM or Solana address to audit DeFi borrow health and token approvals.</p>
+                  <button
+                    onClick={() => setSection("overview")}
+                    className="inline-flex h-9 items-center rounded-full bg-[#A3F7BF] px-5 text-xs font-semibold text-[#0B0E11] hover:bg-[#8deea9] cursor-pointer"
+                  >
+                    Add Wallet
+                  </button>
                 </div>
               )}
             </Skeleton>
           )}
 
           {section === "activity" && (
-            <Skeleton loading={scanning || !walletData} id="wallet-activity" label="Loading on-chain activity">
+            <Skeleton loading={scanning} id="wallet-activity" label="Loading on-chain activity">
               {walletData ? (
                 <ActivityFeed items={walletData.activity || []} currency={currency} />
               ) : (
-                <div className="space-y-4">
-                  <div className="h-10 w-48 rounded-xl bg-[#15181F]" />
-                  <div className="h-40 w-full rounded-2xl bg-[#15181F]" />
+                <div className="mx-auto max-w-md rounded-2xl border border-white/[0.08] bg-[#14171E] p-8 text-center space-y-3">
+                  <div className="font-display text-base font-semibold text-[#F2F2EF]">No activity yet</div>
+                  <p className="text-xs text-[#828894]">Add a wallet to view unified multi-chain transfers and Hyperliquid fills.</p>
+                  <button
+                    onClick={() => setSection("overview")}
+                    className="inline-flex h-9 items-center rounded-full bg-[#A3F7BF] px-5 text-xs font-semibold text-[#0B0E11] hover:bg-[#8deea9] cursor-pointer"
+                  >
+                    Add Wallet
+                  </button>
                 </div>
               )}
             </Skeleton>
           )}
 
           {section === "advisor" && (
-            <AIAdvisorPanel
-              report={aiReport}
-              loading={aiLoading}
-              currency={currency}
-              onRefresh={() => runAIAnalysis(undefined, true)}
-            />
+            walletData ? (
+              <AIAdvisorPanel
+                report={aiReport}
+                loading={aiLoading}
+                currency={currency}
+                onRefresh={() => runAIAnalysis(undefined, true)}
+              />
+            ) : (
+              <div className="mx-auto max-w-md rounded-2xl border border-white/[0.08] bg-[#14171E] p-8 text-center space-y-3">
+                <div className="font-display text-base font-semibold text-[#F2F2EF]">No portfolio to analyze yet</div>
+                <p className="text-xs text-[#828894]">Add a wallet to unlock CMC Market Regime, Dilution Audit, and 10-venue perp comparisons.</p>
+                <button
+                  onClick={() => setSection("overview")}
+                  className="inline-flex h-9 items-center rounded-full bg-[#A3F7BF] px-5 text-xs font-semibold text-[#0B0E11] hover:bg-[#8deea9] cursor-pointer"
+                >
+                  Add Wallet
+                </button>
+              </div>
+            )
           )}
 
           {section === "tax" && (
-            <Skeleton loading={scanning || !walletData} id="wallet-tax" label="Calculating tax report">
+            <Skeleton loading={scanning} id="wallet-tax" label="Calculating tax report">
               {walletData ? (
                 <TaxCenter wallet={walletData} manualAssets={manualAssets} currency={currency} />
               ) : (
-                <div className="space-y-4">
-                  <div className="h-10 w-48 rounded-xl bg-[#15181F]" />
-                  <div className="h-40 w-full rounded-2xl bg-[#15181F]" />
+                <div className="mx-auto max-w-md rounded-2xl border border-white/[0.08] bg-[#14171E] p-8 text-center space-y-3">
+                  <div className="font-display text-base font-semibold text-[#F2F2EF]">No taxable activity yet</div>
+                  <p className="text-xs text-[#828894]">Add a wallet to generate FIFO/LIFO/AVG tax reports and export CSV or JSON.</p>
+                  <button
+                    onClick={() => setSection("overview")}
+                    className="inline-flex h-9 items-center rounded-full bg-[#A3F7BF] px-5 text-xs font-semibold text-[#0B0E11] hover:bg-[#8deea9] cursor-pointer"
+                  >
+                    Add Wallet
+                  </button>
                 </div>
               )}
             </Skeleton>
